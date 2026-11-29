@@ -112,7 +112,8 @@ async function wsInsertTextIntoWorkspace(text, name) {
 
 // ── Image Compressor → Workspace ───────────────────────────────
 // The Image Compressor stashes record.items = [{ blob, name }] and
-// record.mode = 'pages' | 'photo'. 'pages' adds every image as its own
+// record.mode = 'pages' | 'photo', and record.target = 'editor' | 'review'
+// ('review' also opens the Send for Review box once the pages are in). 'pages' adds every image as its own
 // PDF Editor page (same as the Extraction "Push to Workspace" button).
 // 'photo' drops the FIRST image onto the page as a movable photo using the
 // same ghost placement Diagrams & Graphs uses.
@@ -252,7 +253,13 @@ async function wsCheckIncomingImport() {
         }
       } else {
         ok = await wsInsertImagePages(items);
-        if (ok && typeof toast === 'function') {
+        if (ok && record.target === 'review' && typeof pdfedOpenSendReview === 'function') {
+          // "Push to Review": land straight on the Send for Review box with the images as pages.
+          if (typeof toast === 'function') {
+            toast('Brought in ' + items.length + ' image' + (items.length > 1 ? 's' : '') + '. Set up your review link.', 'success');
+          }
+          setTimeout(() => { try { pdfedOpenSendReview(); } catch (e) { console.error('[Workspace import] review open failed', e); } }, 450);
+        } else if (ok && typeof toast === 'function') {
           toast('Brought in ' + items.length + ' image' + (items.length > 1 ? 's' : '') + ' from Image Compressor', 'success');
         }
       }
