@@ -109,6 +109,114 @@ async function wsInsertTextIntoWorkspace(text, name) {
   }
 }
 
+
+// ── Image Compressor → Workspace ───────────────────────────────
+// The Image Compressor stashes record.items = [{ blob, name }] and
+// record.mode = 'pages' | 'photo'. 'pages' adds every image as its own
+// PDF Editor page (same as the Extraction "Push to Workspace" button).
+// 'photo' drops the FIRST image onto the page as a movable photo using the
+// same ghost placement Diagrams & Graphs uses.
+function wsBlobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function wsInsertImagePages(items) {
+  if (typeof pdfed === 'undefined' || typeof navigate !== 'function') return false;
+  navigate('pdfeditor');
+  const newPages = [];
+  for (const it of items) {
+    const dataUrl = await wsBlobToDataUrl(it.blob);
+    newPages.push({ type: 'image', dataUrl: dataUrl, modified: true, edits: {}, textBlocks: [], label: it.name || 'Image Page' });
+  }
+  if (!newPages.length) return false;
+
+  if (!pdfed.pages.length) {
+    pdfed.pdfDoc = null;
+    pdfed.file = { name: items.length === 1 ? (items[0].name || 'Image Document') : 'Compressed images' };
+    pdfed.pages = newPages;
+    pdfed.active = -1;
+    pdfed.refineReportUsed = false;
+    ['pdfedExportBtn', 'pdfedRefineBtn', 'pdfedExportBtn2', 'pdfedCloseBtn', 'pdfedPageInfoPill'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = '';
+    });
+    const upBtn = document.getElementById('pdfedUploadBtn'); if (upBtn) upBtn.style.display = 'none';
+    const fnEl = document.getElementById('pdfedFileName'); if (fnEl) fnEl.textContent = pdfed.file.name;
+    const ph = document.getElementById('pdfedPlaceholder'); if (ph) ph.style.display = 'none';
+    const cw = document.getElementById('pdfedCanvasWrap'); if (cw) cw.style.display = 'inline-block';
+    const tb = document.getElementById('pdfedToolbar'); if (tb) tb.style.visibility = 'visible';
+    const tp = document.getElementById('prrTotalPages'); if (tp) tp.textContent = newPages.length;
+    if (state && state.stats) { state.stats.pdfs++; state.stats.pages += newPages.length; }
+    if (typeof updateStats === 'function') updateStats();
+    await pdfedBuildStrip();
+    await pdfedGoto(0);
+    setTimeout(() => { if (typeof pdfedZoomFit === 'function') pdfedZoomFit(); }, 50);
+    if (typeof pdfedScheduleAutoCollapse === 'function') pdfedScheduleAutoCollapse();
+  } else {
+    const at = pdfed.active + 1;
+    pdfed.pages.splice(at, 0, ...newPages);
+    if (state && state.stats) { state.stats.pages += newPages.length; }
+    if (typeof updateStats === 'function') updateStats();
+    await pdfedBuildStrip();
+    await pdfedGoto(at);
+  }
+  return true;
+}
+
+async function wsInsertImageAsPhoto(item) {
+  if (typeof pdfed === 'undefined' || typeof navigate !== 'function' || typeof pdfedActivateImgGhost !== 'function') return false;
+  const dataUrl = await wsBlobToDataUrl(item.blob);
+  const noWorkspaceYet = !pdfed.pages || pdfed.pages.length === 0;
+  if (noWorkspaceYet) {
+    // No document open yet: start a blank A4 page and drop the photo onto it.
+    const mmW = 210, mmH = 297, EXPORT_PXMM = 3.7795;
+    const eW = Math.round(mmW * EXPORT_PXMM), eH = Math.round(mmH * EXPORT_PXMM);
+    const bg = document.createElement('canvas');
+    bg.width = eW; bg.height = eH;
+    const bctx = bg.getContext('2d');
+    bctx.fillStyle = '#ffffff';
+    bctx.fillRect(0, 0, eW, eH);
+    pdfed.pages.push({
+      type: 'blank', dataUrl: bg.toDataURL('image/png'), modified: true, edits: {},
+      textBlocks: [], placedTexts: [], label: 'Image Compressor', bgColor: '#ffffff', pageMM: [mmW, mmH]
+    });
+    pdfed.pdfDoc = null;
+    pdfed.file = { name: item.name || 'Image Compressor' };
+    ['pdfedExportBtn', 'pdfedRefineBtn', 'pdfedExportBtn2', 'pdfedCloseBtn', 'pdfedPageInfoPill'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = '';
+    });
+    const upBtn = document.getElementById('pdfedUploadBtn'); if (upBtn) upBtn.style.display = 'none';
+    const fnEl = document.getElementById('pdfedFileName'); if (fnEl) fnEl.textContent = pdfed.file.name;
+    const ph = document.getElementById('pdfedPlaceholder'); if (ph) ph.style.display = 'none';
+    const cw = document.getElementById('pdfedCanvasWrap'); if (cw) cw.style.display = 'inline-block';
+    const tb = document.getElementById('pdfedToolbar'); if (tb) tb.style.visibility = 'visible';
+    if (state && state.stats) { state.stats.pdfs++; state.stats.pages++; }
+    if (typeof updateStats === 'function') updateStats();
+    navigate('pdfeditor');
+    if (typeof pdfedBuildStrip === 'function') await pdfedBuildStrip();
+    if (typeof pdfedGoto === 'function') await pdfedGoto(0);
+    setTimeout(() => {
+      if (typeof pdfedZoomFit === 'function') pdfedZoomFit();
+      pdfedActivateImgGhost(dataUrl, 'image');
+      if (typeof toast === 'function') toast('Drag to position, then click to drop your photo onto the page', 'info');
+    }, 120);
+  } else {
+    // A document is already open: add the photo to the page that is showing.
+    navigate('pdfeditor');
+    setTimeout(() => {
+      pdfedActivateImgGhost(dataUrl, 'image');
+      if (typeof toast === 'function') toast('Drag to position, then click to drop your photo onto the page', 'info');
+    }, 60);
+  }
+  return true;
+}
+
 async function wsCheckIncomingImport() {
   const params = new URLSearchParams(window.location.search);
   if (params.get('import') !== 'pending') return;
@@ -133,6 +241,24 @@ async function wsCheckIncomingImport() {
     }
 
     const file = new File([record.blob], record.name || 'imported-file', { type: record.blob.type });
+
+    if (record.wsType === 'images' && Array.isArray(record.items) && record.items.length) {
+      const items = record.items.filter(it => it && it.blob);
+      let ok = false;
+      if (record.mode === 'photo') {
+        ok = await wsInsertImageAsPhoto(items[0]);
+        if (ok && items.length > 1 && typeof toast === 'function') {
+          toast('Placed the first image. Use the Image Compressor again for the others.', 'info');
+        }
+      } else {
+        ok = await wsInsertImagePages(items);
+        if (ok && typeof toast === 'function') {
+          toast('Brought in ' + items.length + ' image' + (items.length > 1 ? 's' : '') + ' from Image Compressor', 'success');
+        }
+      }
+      if (!ok && typeof toast === 'function') toast('Couldn\'t bring the images into the Workspace.', 'error');
+      return;
+    }
 
     if (record.wsType === 'pdf' && typeof navigate === 'function' && typeof pdfedLoadFileObject === 'function') {
       navigate('pdfeditor');
