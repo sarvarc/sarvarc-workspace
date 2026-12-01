@@ -1323,7 +1323,12 @@ async function smLoadSession(id, moduleKeys, absentModuleKeys) {
     console.warn('[Sessions] loading a session saved with schemaVersion=' + rec.schemaVersion + ' (current is ' + SM_SNAPSHOT_SCHEMA_VERSION + ')');
   }
 
-  const keys = (moduleKeys && moduleKeys.length) ? moduleKeys : Object.keys(SM_MODULE_STORAGE);
+  const keys = ((moduleKeys && moduleKeys.length) ? moduleKeys : Object.keys(SM_MODULE_STORAGE)).slice();
+  // Dashboard numbers have no pill: they ALWAYS switch to this session's own numbers. A session
+  // saved before this existed has none, so it starts from 0 (the loop below removes the old keys
+  // and only writes what the snapshot has). Never keep another session's totals on screen.
+  // 'dashstats' is also linked to this session below, which is what the live sync follows.
+  if (keys.indexOf('dashstats') < 0) keys.push('dashstats');
   let lsKeys = [], idbKeys = [];
   keys.forEach(function (mk) {
     const map = SM_MODULE_STORAGE[mk];
@@ -1767,7 +1772,11 @@ const SM_MODULE_STORAGE = {
   redact:      { idb: ['sarvarcRedactState_v1'] },
   // Brand Kit belongs to the SESSION (project), not the account: it is saved in the
   // session snapshot, synced to Drive with it, restored on load, and wiped by New Project.
-  brandkit:    { ls:  ['sarvarc_brand_kit_v1', 'sarvarc_brand_use_v1'] }
+  brandkit:    { ls:  ['sarvarc_brand_kit_v1', 'sarvarc_brand_use_v1'] },
+  // Dashboard numbers (PDFs Processed, Images Extracted, Files Exported + the Workspace
+  // card's edit log) belong to the SESSION too. No pill on purpose: it is saved, synced to
+  // Drive, restored on load and cleared by New Project together with the session.
+  dashstats:   { ls:  ['sarvarcDashStats_v2', 'sarvarcDashWorkspaceLog_v1'] }
 };
 
 // One checkbox pill per module. Ticked by default when the module has data
@@ -2392,16 +2401,31 @@ function smQuickSave() {
 // decide "update" vs "new"), or null when there isn't a single obvious one.
 function smSingleLinkedSessionId() {
   const links = smGetActiveLinks();
-  const ids = Object.keys(SM_MODULE_STORAGE).filter(function (mk) { return mk !== 'brandkit'; })
+  const ids = Object.keys(SM_MODULE_STORAGE).filter(function (mk) { return mk !== 'brandkit' && mk !== 'dashstats'; })
     .map(function (mk) { return links[mk]; });
   const first = ids[0];
   return (first && ids.every(function (x) { return x === first; })) ? first : null;
 }
 
+// The session the dashboard numbers belong to: the one they were last loaded from or saved to.
+// This has its own link on purpose. Sessions rarely hold every module, so the "all modules linked
+// to the same session" rule in smSingleLinkedSessionId often fails and the numbers never synced.
+// Falls back to that rule for browsers that saved/loaded before this link existed.
+function smDashStatsSessionId() {
+  try {
+    const id = smGetActiveLinks().dashstats;
+    if (id) return id;
+  } catch (e) { /* fall through */ }
+  return smSingleLinkedSessionId();
+}
+window.smDashStatsSessionId = smDashStatsSessionId;
+
 // Writes the live Brand Kit into session `id` and mirrors that session to Drive.
 // Returns { rec, drive } where drive is 'synced' | 'local' | 'failed', or null when the
 // session is gone or locked.
-async function smUpdateSessionBrandKit(id) {
+async function smUpdateSessionBrandKit(id, moduleKey, opts) {
+  const modKey = moduleKey || 'brandkit'; // 'dashstats' reuses this same safe update + Drive mirror
+  const localOnly = !!(opts && opts.localOnly); // quick save on this device, Drive comes in a later call
   const db = await idbKvOpen();
   const existing = await new Promise(function (resolve, reject) {
     const tx = db.transaction('sessions', 'readonly');
@@ -2413,20 +2437,32 @@ async function smUpdateSessionBrandKit(id) {
   const access = await smCheckSessionAccess(existing);
   if (!access.ok) { smShowLockedMessage(access); return null; }
 
-  const snapshot = { ls: Object.assign({}, (existing.snapshot && existing.snapshot.ls) || {}), idb: (existing.snapshot && existing.snapshot.idb) || {} };
-  SM_MODULE_STORAGE.brandkit.ls.forEach(function (k) {
-    const v = localStorage.getItem(k);
-    if (v !== null) snapshot.ls[k] = v; else delete snapshot.ls[k];
-  });
-  let size = 0;
-  try { size = JSON.stringify(snapshot).length; } catch (e) {}
-  const rec = Object.assign({}, existing, { savedAt: Date.now(), size, snapshot });
+  // Read, change and write in ONE transaction, so a "Save Your Workflow" that lands at the same
+  // moment can never be overwritten by an older copy of the other modules.
+  let rec = null;
   await new Promise(function (resolve, reject) {
     const tx = db.transaction('sessions', 'readwrite');
-    tx.objectStore('sessions').put(rec);
+    const store = tx.objectStore('sessions');
+    const req = store.get(id);
+    req.onsuccess = function () {
+      const cur = req.result;
+      if (!cur) return; // deleted a moment ago: nothing to write
+      const snapshot = { ls: Object.assign({}, (cur.snapshot && cur.snapshot.ls) || {}), idb: (cur.snapshot && cur.snapshot.idb) || {} };
+      SM_MODULE_STORAGE[modKey].ls.forEach(function (k) {
+        const v = localStorage.getItem(k);
+        if (v !== null) snapshot.ls[k] = v; else delete snapshot.ls[k];
+      });
+      let size = 0;
+      try { size = JSON.stringify(snapshot).length; } catch (e) {}
+      rec = Object.assign({}, cur, { savedAt: Date.now(), size, snapshot });
+      store.put(rec);
+    };
     tx.oncomplete = resolve;
     tx.onerror = function () { reject(tx.error); };
+    tx.onabort = function () { reject(tx.error); };
   });
+  if (!rec) return null;
+  if (localOnly) return { rec: rec, drive: 'local' };
   smNotifyOtherTabs('update', id);
 
   let drive = 'local';
@@ -2446,7 +2482,7 @@ async function smUpdateSessionBrandKit(id) {
       }
     }
   } catch (e) {
-    console.warn('[Sessions] Brand Kit Drive mirror failed', e);
+    console.warn('[Sessions] ' + modKey + ' Drive mirror failed', e);
     window.sarvarcLastDriveMirror = { ok: false, at: Date.now() };
     drive = 'failed';
   }
@@ -2485,7 +2521,7 @@ async function smSaveWorkflow() {
     // new session as before, since there's no single obvious one to update.
     const allModuleKeys = Object.keys(SM_MODULE_STORAGE);
     const links = smGetActiveLinks();
-    const linkedIds = allModuleKeys.filter(function (mk) { return mk !== 'brandkit'; }).map(function (mk) { return links[mk]; });
+    const linkedIds = allModuleKeys.filter(function (mk) { return mk !== 'brandkit' && mk !== 'dashstats'; }).map(function (mk) { return links[mk]; });
     const candidateId = linkedIds[0];
     const allLinkedToSame = !!candidateId && linkedIds.every(function (lid) { return lid === candidateId; });
 

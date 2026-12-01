@@ -8278,6 +8278,11 @@ function dgRender() {
   if (typeof dgSyncActiveMultiChartFromState === 'function') dgSyncActiveMultiChartFromState();
 }
 
+// Dashboard "Files Exported": one per chart / diagram download (PNG, JPEG, 4K, PDF, Word, video).
+function dgCountExport() {
+  try { if (typeof state !== 'undefined' && state && state.stats) { state.stats.exports++; if (typeof updateStats === 'function') updateStats(); } } catch (e) { /* the counter must never break an export */ }
+}
+
 function dgDownloadPNG() {
   let canvas = dgGetCrispCanvas();
   if (!canvas) { if (dgActiveMode === 'flow') toast('Write or pick a diagram first', 'error'); return; }
@@ -8288,6 +8293,7 @@ function dgDownloadPNG() {
     a.download = sarvarcBrandFilename(((document.getElementById(titleId) || {}).value || 'chart').trim().replace(/\s+/g, '_') + '.png');
     a.href = canvas.toDataURL('image/png');
     a.click();
+    dgCountExport();
     toast((dgActiveMode === 'flow' ? 'Diagram' : 'Chart') + ' downloaded', 'success');
   } catch (e) {
     console.error(e);
@@ -8321,6 +8327,7 @@ function dgExportJPEG() {
   a.download = dgExportFilename('jpg');
   a.href = canvas.toDataURL('image/jpeg', 0.97);
   a.click();
+  dgCountExport();
   toast('Chart downloaded as JPEG', 'success');
 }
 
@@ -8341,6 +8348,7 @@ async function dgExportPDF() {
     pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, imgW, imgH, '', 'FAST');
     if (window.sarvarcApplyFreeWatermark) sarvarcStampPdfWatermark(pdf);
     pdf.save(dgExportFilename('pdf'));
+    dgCountExport();
     toast('Chart exported as PDF' + (password ? ' (password protected)' : ''), 'success');
   } catch (e) {
     console.error(e);
@@ -8395,6 +8403,7 @@ async function dgExportDOCX() {
 
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     pdfedDownloadBlob(blob, dgExportFilename('docx'));
+    dgCountExport();
     toast('Chart exported as Word document', 'success');
   } catch (e) {
     console.error(e);
@@ -9752,6 +9761,7 @@ function dgDownloadPNG4K() {
     a.download = sarvarcBrandFilename(base + '_4K.png');
     a.href = hd.toDataURL('image/png');
     a.click();
+    dgCountExport();
     toast('Chart downloaded in 4K', 'success');
   } catch (e) {
     console.error(e);
@@ -9993,6 +10003,7 @@ function dgStartVideoRecording() {
     }
     const blob = new Blob(chunks, { type: 'video/webm' });
     pdfedDownloadBlob(blob, dgExportFilename('webm'));
+    dgCountExport();
     toast('Rotating video downloaded', 'success');
     dgCloseVideoExportModal();
   };

@@ -17,7 +17,7 @@
 //   Forms ............. live count of forms in Make Forms
 
 (function () {
-const DASH_VER = '9';
+const DASH_VER = '11';
 const DASH_STATS_KEY = 'sarvarcDashStats_v2';
 const DASH_WS_LOG_KEY = 'sarvarcDashWorkspaceLog_v1';
 const DASH_BOOT_AT = Date.now();
@@ -60,7 +60,65 @@ if (!dashStatsData.pdfKeys || typeof dashStatsData.pdfKeys !== 'object') dashSta
 if (!dashStatsData.imgKeys || typeof dashStatsData.imgKeys !== 'object') dashStatsData.imgKeys = {};
 if (typeof dashStatsData.exports !== 'number') dashStatsData.exports = 0;
 
-function dashSaveStats() { dashSaveJson(DASH_STATS_KEY, dashStatsData); }
+// The numbers belong to the saved session (see SM_MODULE_STORAGE.dashstats in js/12). When one
+// changes, the current session's saved copy is updated in two steps:
+//   1. about 1 second later: the copy stored on this device (so closing the tab right after an
+//      export or an upload cannot lose it, and Load next time shows the right numbers)
+//   2. about 15 seconds later: the Google Drive copy (batched: many changes = one upload)
+// Closing or hiding the tab runs step 1 at once.
+let dashLocalTimer = null;
+let dashDriveTimer = null;
+let dashSyncBusy = false;
+let dashAgainLocal = false;
+let dashAgainDrive = false;
+function dashSessionId() {
+  try {
+    if (typeof smDashStatsSessionId === 'function') return smDashStatsSessionId();
+    if (typeof smSingleLinkedSessionId === 'function') return smSingleLinkedSessionId();
+  } catch (e) { /* not ready */ }
+  return null;
+}
+async function dashPushToSession(localOnly) {
+  if (typeof smUpdateSessionBrandKit !== 'function') return;
+  const id = dashSessionId();
+  if (!id) return; // not saved as a session yet: the numbers ride along with the first Save
+  if (dashSyncBusy) { if (localOnly) dashAgainLocal = true; else dashAgainDrive = true; return; } // one at a time, the waiting one runs after
+  dashSyncBusy = true;
+  try {
+    await smUpdateSessionBrandKit(id, 'dashstats', { localOnly: !!localOnly });
+  } catch (e) {
+    console.warn('[Dashboard] session sync skipped', e);
+  } finally {
+    dashSyncBusy = false;
+    // A Drive upload also writes the device copy, so it covers a waiting quick save.
+    if (dashAgainDrive) { dashAgainDrive = false; dashAgainLocal = false; dashPushToSession(false); }
+    else if (dashAgainLocal) { dashAgainLocal = false; dashPushToSession(true); }
+  }
+}
+function dashSyncToSession() {
+  clearTimeout(dashLocalTimer);
+  clearTimeout(dashDriveTimer);
+  dashLocalTimer = setTimeout(function () { dashLocalTimer = null; dashPushToSession(true); }, 1000);
+  dashDriveTimer = setTimeout(function () { dashDriveTimer = null; dashPushToSession(false); }, 15000);
+}
+// Tab closed or hidden: do not wait for the timers. The device copy is written now; the Drive copy
+// follows on the next Save Your Workflow (a closing tab cannot finish an upload).
+function dashFlushNow() {
+  if (!dashLocalTimer && !dashDriveTimer) return;
+  clearTimeout(dashLocalTimer); dashLocalTimer = null;
+  dashPushToSession(true);
+}
+function dashSaveStats() { dashSaveJson(DASH_STATS_KEY, dashStatsData); dashSyncToSession(); }
+
+// Re-reads the saved numbers (and the Workspace log) into memory. The live tiles read from these.
+function dashReloadFromStorage() {
+  const fresh = dashLoadJson(DASH_STATS_KEY, null) || {};
+  dashStatsData.pdfKeys = (fresh.pdfKeys && typeof fresh.pdfKeys === 'object') ? fresh.pdfKeys : {};
+  dashStatsData.imgKeys = (fresh.imgKeys && typeof fresh.imgKeys === 'object') ? fresh.imgKeys : {};
+  dashStatsData.exports = typeof fresh.exports === 'number' ? fresh.exports : 0;
+  const log = dashLoadJson(DASH_WS_LOG_KEY, []);
+  dashWsLog = Array.isArray(log) ? log : [];
+}
 
 // A real upload is a File object. Documents the app builds itself (templates,
 // canvases, pushed tables) use a plain { name } object, so they never match.
@@ -155,8 +213,8 @@ function dashEnsureLayout() {
     const sub = el && el.closest('.stat-card') && el.closest('.stat-card').querySelector('.stat-sub');
     if (sub && sub.getAttribute('data-dash') !== text) { sub.textContent = text; sub.setAttribute('data-dash', text); }
   };
-  setSub('statPdfs', 'Unique uploads, all time');
-  setSub('statImgs', 'Across all PDFs');
+  setSub('statPdfs', 'Unique uploads, this session');
+  setSub('statImgs', 'Across this session\'s PDFs');
   setSub('statExports', 'One per file downloaded');
 
   document.querySelectorAll('.dash-ws-panel:not(#dashWorkspacePanel)').forEach(el => el.remove());
@@ -616,7 +674,14 @@ function dashWrap(name, after) {
 
   setInterval(dashPoll, 2000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) dashSchedule(); });
-  window.addEventListener('storage', dashSchedule);
+  window.addEventListener('storage', function (ev) {
+    // Another tab changed the numbers (for example it loaded a different session). Take its copy,
+    // otherwise this tab would later write its old numbers over the new ones.
+    if (ev && (ev.key === DASH_STATS_KEY || ev.key === DASH_WS_LOG_KEY || ev.key === null)) dashReloadFromStorage();
+    dashSchedule();
+  });
+  window.addEventListener('pagehide', dashFlushNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dashFlushNow(); });
 })();
 
 // Names that other files and the onclick buttons need
