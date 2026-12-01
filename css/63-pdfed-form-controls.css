@@ -1,0 +1,75 @@
+/* PDF Editor form controls + Push response to Editor. JS: js/103-pdfed-form-controls.js */
+
+/* Page picture for a pushed response: hide the first option the browser shows in an empty dropdown,
+   the real answer is a control laid on top. */
+.mf-resp-push-clean .mf-pv-select-real { color: transparent !important; }
+
+/* Controls on the editor page (screen only, never printed or exported) */
+.pdfed-placed-text.pdfed-ctl { cursor: pointer; }
+.pdfed-placed-text.pdfed-ctl .pdfed-ptxt-content { min-height: 1em; }
+.pdfed-placed-text.pdfed-ctl-check:hover,
+.pdfed-placed-text.pdfed-ctl-radio:hover { outline: 2px solid rgba(0,115,230,.35); outline-offset: 1px; }
+.pdfed-placed-text.pdfed-ctl-select { background: rgba(255,255,255,.0); }
+.pdfed-placed-text.pdfed-ctl-select:hover { outline: 2px solid rgba(0,115,230,.35); outline-offset: 1px; }
+.pdfed-placed-text.pdfed-ctl-select .pdfed-ptxt-content { padding-right: 22px; }
+.pdfed-placed-text.pdfed-ctl-select .pdfed-ptxt-content:empty::before {
+  content: attr(data-ph); color: rgba(16,24,32,.38); font-style: italic;
+}
+.pdfed-ctl-caret {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  font-size: 0.9em; line-height: 1; color: #0073E6; pointer-events: none;
+}
+
+/* Required and still empty: red dashed outline plus a small tag */
+.pdfed-placed-text.pdfed-ctl-missing {
+  outline: 2px dashed rgba(220,38,38,.75); outline-offset: 2px; border-radius: 4px;
+}
+.pdfed-placed-text.pdfed-ctl-missing::after {
+  content: 'Required'; position: absolute; left: 0; top: -15px;
+  font: 600 10px/1 Inter, system-ui, sans-serif; letter-spacing: .02em;
+  color: #fff; background: #DC2626; padding: 2px 6px; border-radius: 4px; pointer-events: none;
+}
+
+/* Dropdown menu */
+.pdfed-ctl-menu {
+  position: fixed; z-index: 100000; max-height: 280px; overflow: auto; padding: 6px;
+  background: var(--surface, #fff); color: var(--text, #101820);
+  border: 1px solid var(--border, #e3e7ed); border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(16,24,32,.22); font: 500 13px/1.3 Inter, system-ui, sans-serif;
+}
+.pdfed-ctl-opt {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit;
+}
+.pdfed-ctl-opt:hover { background: rgba(0,115,230,.10); }
+.pdfed-ctl-opt.on { background: rgba(0,115,230,.16); font-weight: 700; }
+.pdfed-ctl-opt.muted { color: var(--text-muted, #6b7585); font-size: 12px; }
+.pdfed-ctl-empty { padding: 8px 10px; color: #6b7585; font-size: 12px; }
+.pdfed-ctl-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border, #e3e7ed); }
+
+/* Edit options box */
+.pdfed-ctl-modal {
+  position: fixed; inset: 0; z-index: 100001; display: flex; align-items: center; justify-content: center;
+  background: rgba(10,16,28,.45);
+}
+.pdfed-ctl-card {
+  width: min(360px, 92vw); padding: 18px; border-radius: 14px;
+  background: var(--surface, #fff); color: var(--text, #101820); box-shadow: 0 20px 60px rgba(0,0,0,.35);
+  font: 500 13px/1.4 Inter, system-ui, sans-serif;
+}
+.pdfed-ctl-card h4 { margin: 0 0 4px; font-size: 15px; }
+.pdfed-ctl-card p { margin: 0 0 10px; color: #6b7585; font-size: 12px; }
+.pdfed-ctl-card textarea {
+  width: 100%; box-sizing: border-box; padding: 10px; border-radius: 10px; resize: vertical;
+  border: 1px solid var(--border, #e3e7ed); background: var(--surface2, #f7f9fb); color: inherit; font: inherit;
+}
+.pdfed-ctl-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.pdfed-ctl-btns button {
+  border: 1px solid var(--border, #e3e7ed); background: transparent; color: inherit;
+  padding: 8px 14px; border-radius: 9px; cursor: pointer; font: 600 13px Inter, system-ui, sans-serif;
+}
+.pdfed-ctl-btns button.pri { background: #0073E6; border-color: #0073E6; color: #fff; }
+
+/* Make Forms: the Push to Editor button in the response sheet */
+.mf-rd-actions { display: flex; gap: 8px; padding: 0 14px 12px; }
+.mf-rd-actions .btn-pill { font-size: 12px; }
