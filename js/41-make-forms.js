@@ -5789,6 +5789,17 @@ window.mfRespToggleCircles = mfRespToggleCircles;
 window.mfRespPickCircle = mfRespPickCircle;
 window.mfToggleFillLeft = mfToggleFillLeft;
 window.mfToggleFillRight = mfToggleFillRight;
+// Bridge for js/103 (Push response to Editor). This file runs inside one closure, so its private state is
+// invisible to other files; js/103 reaches it only through this object.
+window.mfRespPushBridge = {
+  identity: mfRespIdentity,
+  completion: mfRespCompletion,
+  busy: function () { return mfPushInFlight; },
+  getDraft: function () { return mfDraftValues; },
+  setDraft: function (v) { mfDraftValues = v || {}; },
+  getActive: function () { return mfActiveResponseId; },
+  setActive: function (v) { mfActiveResponseId = v; }
+};
 // Shared with js/73-make-forms-guided.js so the Flow preview shows what the live Flow page shows.
 window.mfClientParts = { meta: mfCvMetaText, files: mfCvAttachPills, socials: mfCvSocialsHtml };
 

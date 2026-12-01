@@ -77,6 +77,7 @@
     const m = document.createElement('div');
     m.className = 'pdfed-ctl-menu';
     m.setAttribute('role', 'listbox');
+    if (item.accent) m.style.setProperty('--ctl-accent', item.accent);
     (item.options || []).forEach(o => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'pdfed-ctl-opt' + (o === item.text ? ' on' : '');
@@ -137,6 +138,7 @@
   // ── called by pdfedRenderPlacedTexts for every box ──
   window.pdfedCtlDecorate = function (el, content, item, idx) {
     if (!item || (!item.ctl && !item.req)) return;
+    if (item.accent) el.style.setProperty('--ctl-accent', item.accent);
     const empty = () => !(item.text || '').trim();
     if (item.req) {
       el.classList.add('pdfed-req');
@@ -159,11 +161,14 @@
       el.appendChild(caret);
     }
     let sx = null, sy = null;
-    content.addEventListener('mousedown', (e) => { sx = e.clientX; sy = e.clientY; }, true);
-    content.addEventListener('click', (e) => {
+    // Listen on the whole box, not just the text: on the first click the editor's selection overlay
+    // slides over the box between mouse-down and mouse-up, so the click lands on the box, not on the text.
+    el.addEventListener('mousedown', (e) => { sx = e.clientX; sy = e.clientY; }, true);
+    el.addEventListener('click', (e) => {
       const dragged = sx !== null && (Math.abs(e.clientX - sx) > 4 || Math.abs(e.clientY - sy) > 4);
       sx = sy = null;
       if (dragged) return; // that was a drag, not a click
+      if (e.target && e.target.closest && (e.target.closest('button') || (e.target.dataset && e.target.dataset.dir))) return; // badges and resize handles
       if (document.activeElement === content) return;                           // editing a hand-made label
       e.stopPropagation();
       if (item.ctl === 'check') toggleCheck(item, idx);
@@ -234,21 +239,23 @@
     const v = R.values[t.fid];
     const req = !!fl.required;
     const has = v != null && v !== '' && v !== false;
+    const ac = R.accent ? { accent: R.accent } : {};
+    const mk = R.accent ? { accent: R.accent, color: R.accent, bold: true } : { bold: true }; // tick marks in the form's own colour
     switch (t.kind) {
-      case 'check': return { ctl: 'check', req: req, text: v ? 'X' : '' };
+      case 'check': return Object.assign({ ctl: 'check', req: req, text: v ? 'X' : '' }, mk);
       case 'radio': {
         const opt = (fl.options || [])[t.optIdx];
-        return { ctl: 'radio', group: fl.id, req: req, text: (has && opt != null && v === opt) ? 'X' : '' };
+        return Object.assign({ ctl: 'radio', group: fl.id, req: req, text: (has && opt != null && v === opt) ? 'X' : '' }, mk);
       }
-      case 'select': return { ctl: 'select', options: (fl.options || []).slice(), fromForm: true, ph: 'Select', req: req, text: has ? String(v) : '' };
+      case 'select': return Object.assign({ ctl: 'select', options: (fl.options || []).slice(), fromForm: true, ph: 'Select', req: req, text: has ? String(v) : '' }, ac);
       case 'rating': {
         const max = Math.min(10, Math.max(3, parseInt(fl.max, 10) || 5));
         const opts = []; for (let n = 1; n <= max; n++) opts.push(n + ' / ' + max);
         const cur = parseInt(v, 10) || 0;
-        return { ctl: 'select', options: opts, fromForm: true, ph: 'Rate', req: req, text: cur ? (cur + ' / ' + max) : '' };
+        return Object.assign({ ctl: 'select', options: opts, fromForm: true, ph: 'Rate', req: req, text: cur ? (cur + ' / ' + max) : '' }, ac);
       }
-      case 'sig': return { req: req, text: '' };
-      default: return { req: req, text: has ? String(v) : '' };
+      case 'sig': return Object.assign({ req: req, text: '' }, ac);
+      default: return Object.assign({ req: req, text: has ? String(v) : '' }, ac);
     }
   };
 
@@ -266,28 +273,29 @@
 
   window.mfPushResponseToEditor = async function (id, ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation();
-    if (typeof mfGetCurrentForm !== 'function') return;
+    const B = window.mfRespPushBridge; // private Make Forms state, exposed by js/41
+    if (!B || typeof mfGetCurrentForm !== 'function' || typeof mfGetResponses !== 'function') { say('Push to Editor is unavailable right now', 'error'); return; }
     const f = mfGetCurrentForm();
     if (!f) { say('Open a form first', 'error'); return; }
     const r = mfGetResponses(f).find(x => x.id === id);
     if (!r) { say('Response not found', 'error'); return; }
-    if (mfPushInFlight) return;
+    if (B.busy()) return;
     const page = document.getElementById('mfPreviewPage');
     if (!page) { say('Push to Editor is unavailable right now', 'error'); return; }
-    const ident = mfRespIdentity(f, r), comp = mfRespCompletion(f, r);
+    const ident = B.identity(f, r), comp = B.completion(f, r);
     const kit = kitRead(), company = (kit.company || '').trim();
     const all = mfGetResponses(f).slice().sort((a, b) => a.createdAt - b.createdAt);
     const num = all.findIndex(x => x.id === r.id) + 1;
     const who = ident.hasName ? ident.name : ('Response #' + num);
     const fields = {}; (f.fields || []).forEach(fl => { fields[fl.id] = fl; });
-    const footer = [company, who, 'Response #' + num, dayFmt(r.createdAt)].filter(Boolean).join('  ·  ');
-    const savedDraft = mfDraftValues, savedActive = mfActiveResponseId;
+    const footer = [company, who, 'Response #' + num, dayFmt(r.createdAt)].filter(Boolean).join('  \u00B7  ');
+    const savedDraft = B.getDraft(), savedActive = B.getActive();
     const before = (pdfed.pages || []).length;
-    window.__mfRespPush = { values: r.values || {}, fields: fields, label: (f.title || 'Form') + ' · ' + who, footer: footer };
+    window.__mfRespPush = { values: r.values || {}, fields: fields, label: (f.title || 'Form') + ' \u00B7 ' + who, footer: footer, accent: f.accentColor || '' };
     try {
       // Push the form with EMPTY fields, so the page picture keeps the logo, title, description, headings and
       // required stars, and every answer lands as a real control on top instead of being flattened into the picture.
-      mfDraftValues = {};
+      B.setDraft({});
       mfRenderPreview();
       page.classList.add('mf-resp-push-clean');
       await new Promise(res => setTimeout(res, 70));
@@ -295,7 +303,7 @@
     } finally {
       page.classList.remove('mf-resp-push-clean');
       window.__mfRespPush = null;
-      mfDraftValues = savedDraft; mfActiveResponseId = savedActive;
+      B.setDraft(savedDraft); B.setActive(savedActive);
       try { mfRenderPreview(); } catch (e) {}
     }
     if ((pdfed.pages || []).length > before) {
