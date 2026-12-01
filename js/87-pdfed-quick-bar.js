@@ -25,6 +25,7 @@
     shapes: '<rect x="3" y="3" width="8" height="8" rx="1"/><circle cx="17" cy="7" r="4"/><path d="M12 21l5-9 5 9z"/>',
     draw: '<path d="M4 20l4-1 11-11-3-3L5 16z"/>',
     graphics: '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>',
+    fields: '<rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="M5 7.5l1.5 1.5L9 6M13 6h8M13 17h8"/><rect x="3" y="14" width="7" height="6" rx="1.5"/>',
     table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
     sign: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     page: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
@@ -152,6 +153,12 @@
       b.appendChild(row('Insert 3 x 3 table', 'table', function () { run('pdfedInsertTable', 3, 3); }, { pri: true, drag: { k: 'table' } }));
       b.appendChild(label('Or pick a size'));
       host('pdfedTableDropdown', function () { run('pdfedTableToggleDropdown', { stopPropagation: function () {} }); });
+    } },
+    { id: 'fields', name: 'Fields', icon: 'fields', tip: 'Checkboxes, dropdowns and choices', build: function (b) {
+      b.appendChild(hint('Click to add. Then click a checkbox to tick it, or a dropdown to pick.'));
+      b.appendChild(row('Checkbox', 'check', function () { run('pdfedCtlAdd', 'check'); }, { pri: true }));
+      b.appendChild(row('Dropdown', 'al', function () { run('pdfedCtlAdd', 'select'); }));
+      b.appendChild(row('Choice group (3)', 'sel', function () { run('pdfedCtlAdd', 'radio'); }));
     } },
     { id: 'sign', name: 'Sign', icon: 'sign', tip: 'Signature and links', build: function (b) {
       b.appendChild(row('Signature or initials', 'draw', function () { run('pdfedOpenSignatureModal'); }, { pri: true }));

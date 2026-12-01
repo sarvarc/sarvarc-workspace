@@ -456,6 +456,7 @@ function pdfedRenderPlacedTexts(idx) {
     });
     el.appendChild(content);
     pdfedPositionPlacedTextEl(el, item);
+    if (typeof pdfedCtlDecorate === 'function') pdfedCtlDecorate(el, content, item, idx); // checkbox / dropdown / required (js/103)
 
     // Lock/unlock badge, always visible while locked (it's the only way back in).
     // While unlocked it moves into the fading badgeRow below with the rest

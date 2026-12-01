@@ -3490,6 +3490,7 @@ function mfRenderResponsesList() {
       <div class="mf-resp-item-btns">
         <button onclick="event.stopPropagation();mfLoadResponse('${r.id}')">Open</button>
         ${sg.pdf ? `<button onclick="mfSigDownloadResponse('${r.id}', event)">Get PDF</button>` : ''}
+        <button onclick="event.stopPropagation();mfPushResponseToEditor('${r.id}')" title="Open this response in the PDF Editor as a filled questionnaire">To Editor</button>
         <button onclick="sarvarcGateExport(function(){mfExportSingleResponsePDF('${r.id}', event)})">PDF</button>
         <button class="mf-danger" onclick="mfDeleteResponse('${r.id}', event)">Delete</button>
       </div>
@@ -3557,6 +3558,7 @@ function mfRenderRespDetail() {
         ${edited ? `<div><label>Last edited</label><span>${mfEsc(mfRespFull(r.updatedAt))}</span></div>` : ''}
       </div>
       <div class="mf-rd-bar" title="${comp.pct}% answered"><i style="width:${comp.pct}%"></i></div>
+      <div class="mf-rd-actions"><button type="button" class="btn-pill" onclick="mfPushResponseToEditor('${r.id}')" title="Open this response in the PDF Editor as a filled questionnaire with working dropdowns and checkboxes">Push to Editor</button></div>
       <div class="mf-rd-answers">${rows}</div>
       ${srcKey === 'online' ? '<div class="mf-rd-note">This is your copy. Changes you make here stay in your workspace, the original submission is kept online.</div>' : ''}
     </details>`;
@@ -4573,14 +4575,15 @@ async function mfPushToWorkspace() {
       if (mcqOpts.length) {
         const cs = window.getComputedStyle(fieldEl);
         const fontSize = parseFloat(cs.fontSize) || 12;
-        mcqOpts.forEach(opt => {
+        mcqOpts.forEach((opt, optIdx) => {
           const r = opt.getBoundingClientRect();
           if (!r.width || !r.height) return;
           targets.push({
             x: r.left - pageRect.left,
             y: r.top - pageRect.top - 1,
             w: Math.max(16, r.width + 4),
-            fontSize
+            fontSize,
+            fid: fieldEl.dataset.mfFid, kind: 'radio', optIdx
           });
         });
         return;
@@ -4589,7 +4592,7 @@ async function mfPushToWorkspace() {
       if (ratingEl) {
         const r = ratingEl.getBoundingClientRect();
         if (!r.width || !r.height) return;
-        targets.push({ x: r.left - pageRect.left, y: r.top - pageRect.top, w: Math.max(20, r.width), fontSize: 12 });
+        targets.push({ x: r.left - pageRect.left, y: r.top - pageRect.top, w: Math.max(20, r.width), fontSize: 12, fid: fieldEl.dataset.mfFid, kind: 'rating' });
         return;
       }
       const checkInput = fieldEl.classList.contains('mf-pv-check') ? fieldEl.querySelector('input[type="checkbox"]') : null;
@@ -4601,7 +4604,8 @@ async function mfPushToWorkspace() {
           x: r.left - pageRect.left,
           y: r.top - pageRect.top - 1,
           w: Math.max(16, r.width + 4),
-          fontSize: parseFloat(cs.fontSize) || 12
+          fontSize: parseFloat(cs.fontSize) || 12,
+          fid: fieldEl.dataset.mfFid, kind: 'check'
         });
         return;
       }
@@ -4616,7 +4620,8 @@ async function mfPushToWorkspace() {
         x: r.left - pageRect.left + 6,
         y: r.top - pageRect.top + (sig ? -18 : 4),
         w: Math.max(20, r.width - 12),
-        fontSize: parseFloat(cs.fontSize) || 12
+        fontSize: parseFloat(cs.fontSize) || 12,
+        fid: fieldEl.dataset.mfFid, kind: sig ? 'sig' : (fieldEl.querySelector('.mf-pv-select-real') ? 'select' : 'text')
       });
     });
 
@@ -4670,9 +4675,13 @@ async function mfPushToWorkspace() {
         fontFamily: 'Inter',
         color: '#101820',
         bold: false, italic: false, underline: false, align: 'left',
-        locked: false, zIndex: i + 1
+        locked: false, zIndex: i + 1,
+        // Pushing one saved response (js/103): the answer arrives as a real control, with its required flag.
+        ...(window.mfRespItemExtras ? window.mfRespItemExtras(t) : {})
       });
     });
+    // A quiet line at the foot of each page: company, who answered, response number, date (response push only).
+    if (window.mfRespFooterItem) perPageTexts.forEach((arr, pi) => { const it = window.mfRespFooterItem(pi, totalPages, pxPerMm, pageHeightPx, eW); if (it) arr.push(it); });
 
     const isNewDoc = pdfed.pages.length === 0;
     const at = pdfed.pages.length;
@@ -4701,7 +4710,7 @@ async function mfPushToWorkspace() {
       pdfed.pages.push({
         type: 'blank', dataUrl, modified: true, edits: {}, textBlocks: [],
         placedTexts: perPageTexts[i],
-        label: (f.title || 'Form') + (totalPages > 1 ? ` (${i + 1}/${totalPages})` : ''),
+        label: ((window.__mfRespPush && window.__mfRespPush.label) || f.title || 'Form') + (totalPages > 1 ? ` (${i + 1}/${totalPages})` : ''),
         // Marks this page as having come straight from a Make Forms push —
         // Refine Report reads this to leave pushed form pages exactly as
         // pushed and only ever restyle pages the person added afterward.
@@ -4720,7 +4729,7 @@ async function mfPushToWorkspace() {
 
     if (isNewDoc) {
       pdfed.pdfDoc = null;
-      pdfed.file = { name: f.title || 'Untitled Form' };
+      pdfed.file = { name: (window.__mfRespPush && window.__mfRespPush.label) || f.title || 'Untitled Form' };
       ['pdfedExportBtn', 'pdfedRefineBtn', 'pdfedExportBtn2', 'pdfedCloseBtn', 'pdfedPageInfoPill'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = '';
@@ -4743,7 +4752,7 @@ async function mfPushToWorkspace() {
     if (isNewDoc && typeof pdfedZoomFit === 'function') setTimeout(pdfedZoomFit, 50);
     if (isNewDoc && typeof pdfedScheduleAutoCollapse === 'function') pdfedScheduleAutoCollapse();
 
-    toast(totalPages > 1
+    if (!window.__mfRespPush) toast(totalPages > 1
       ? `Form pushed to Workspace as ${totalPages} A4 pages, click any field to type`
       : 'Form pushed to Workspace, click any field to type, with full font controls', 'success');
   } catch (err) {
