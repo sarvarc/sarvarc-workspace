@@ -449,9 +449,12 @@ function pdfedRenderPlacedTexts(idx) {
     content.addEventListener('paste', (e) => {
       e.preventDefault();
       const text = (e.clipboardData || window.clipboardData).getData('text/plain');
-      const withBreaks = text.split(/\r\n|\r|\n/).map(line =>
-        line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      ).join('<br>');
+      // *bold* and **bold** in the pasted text become real bold (js/104); anything else pastes as before
+      const withBreaks = (typeof pdfedMdToHtml === 'function')
+        ? pdfedMdToHtml(text)
+        : text.split(/\r\n|\r|\n/).map(line =>
+            line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          ).join('<br>');
       document.execCommand('insertHTML', false, withBreaks);
     });
     el.appendChild(content);

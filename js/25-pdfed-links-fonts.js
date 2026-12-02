@@ -1379,6 +1379,7 @@ function pdfedPastePlacedText(text, cx, cy) {
     bold: false, italic: false, underline: false, align: 'left',
     locked: false, zIndex: pdfedNextZ(pg)
   };
+  if (typeof pdfedMdApplyToItem === 'function') pdfedMdApplyToItem(item); // *bold* and **bold** become real bold (js/104)
   pg.placedTexts.push(item);
   pdfedMarkModified(idx);
   pdfedRenderPlacedTexts(idx);

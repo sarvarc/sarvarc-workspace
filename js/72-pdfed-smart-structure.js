@@ -324,15 +324,20 @@ function pdfedSmartBuildItems(pg, segs, base, start, contentW, pageW) {
     }
     let item;
     if (seg.kind === 'heading') {
-      item = pdfedSmartNewTextItem(pg, base, seg.text, x, y, contentW, seg.level || 'section');
+      // headings are bold already, so the markers are simply dropped (js/104)
+      const headText = (typeof pdfedMdStrip === 'function') ? pdfedMdStrip(seg.text) : seg.text;
+      item = pdfedSmartNewTextItem(pg, base, headText, x, y, contentW, seg.level || 'section');
       counts.headings++;
     } else if (seg.kind === 'list') {
       item = pdfedSmartNewTextItem(pg, base, seg.lines.join('\n'), x, y, contentW, 'body');
-      item.html = '<ul style="margin:0;padding-left:20px">' + seg.lines.map(l => `<li>${escapeHtml(l)}</li>`).join('') + '</ul>';
+      const liHtml = (typeof pdfedMdInlineHtml === 'function') ? pdfedMdInlineHtml : escapeHtml; // real bold from *markers* (js/104)
+      item.html = '<ul style="margin:0;padding-left:20px">' + seg.lines.map(l => `<li>${liHtml(l)}</li>`).join('') + '</ul>';
+      if (typeof pdfedMdStrip === 'function') item.text = pdfedMdStrip(item.text);
       item.bullet = true;
       counts.lists++;
     } else {
       item = pdfedSmartNewTextItem(pg, base, seg.text, x, y, contentW, 'body');
+      if (typeof pdfedMdApplyToItem === 'function') pdfedMdApplyToItem(item); // real bold from *markers* (js/104)
       counts.paragraphs++;
     }
     texts.push(item);
