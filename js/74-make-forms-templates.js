@@ -86,7 +86,6 @@ function mfTplEnsureColors(f) {
   pdfedExtractLogoColors(f.logoDataUrl).then(function (cols) {
     f.logoColors = (cols || []).slice(0, 3); f.logoColorsSig = sig; mfTouch(f);
     if (document.getElementById('mfGdOverlay') && mfGetCurrentForm() === f) mfGdRender();
-    if (document.getElementById('mfTplModal')) mfTplDraw();
     mfLookSync();
   }).catch(function () { f.logoColorsSig = sig; });
 }
@@ -136,20 +135,50 @@ function mfTplCard(t, on, brand, anim) {
     '<span>' + mfEsc(name) + '<small>' + mfEsc(sub) + '</small></span></button>';
 }
 
-function mfTplOpen() {
-  var f = mfGetCurrentForm(); if (!f) return;
-  // Templates only apply to Flow forms: opening them from a Standard form switches it to Flow first.
-  if (f.formStyle !== 'guided' && typeof mfSetFormStyle === 'function') mfSetFormStyle('guided');
-  mfTplClose();
-  var m = document.createElement('div');
-  m.id = 'mfTplModal'; m.className = 'mf-tpl-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Choose a template');
-  m.addEventListener('click', function (e) {
-    if (e.target === m || e.target.closest('[data-tclose]')) { mfTplClose(); return; }
+// ─── Inline template picker (Make Forms > Design > Look panel) ───
+// The picker lives inside the Look panel, under the Standard | Flow tiles. It opens (slides down) when Flow is
+// the chosen style and folds away when Standard is chosen. No pop-up box. mfLookSync() drives it.
+function mfTplInnerHTML(f) {
+  var acc = f.accentColor || '#0073E6';
+  var lum = 0; var rgb = (typeof hexToRgbStr === 'function') ? hexToRgbStr(acc) : null;
+  if (rgb) { var p = rgb.split(',').map(Number); lum = (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255; }
+  var brand = '--gd1:' + (lum > 0.6 ? mixHex(acc, 25, '#0b1020') : mixHex(acc, 55, '#0b1020')) + ';--gd2:' + (lum > 0.6 ? mixHex(acc, 55, '#0b1020') : acc);
+  var cur = f.formTemplate || '', on = mfTplAdaptOn(f), anim = mfTplAnimOn(f), hasLogo = !!f.logoDataUrl;
+  var dots = on ? mfTplCols(f).map(function (c) { return '<i class="mf-tpl-dot" style="background:' + mfEsc(c) + '"></i>'; }).join('') : '';
+  var note = hasLogo ? (on ? 'Using your logo colours' : 'Using each template\'s own colours') : 'No logo yet. Upload one in Brand and the templates recolour to match it. Switch on to use your accent colour.';
+  function cards(list) { return list.map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join(''); }
+  return '<div class="mf-tpl-inl-h"><b>Choose a template</b><small>Colours, moving background and how questions appear. Hover a card to see it move.</small></div>' +
+    '<label class="mf-tpl-match"><input type="checkbox" data-tadapt' + (on ? ' checked' : '') + '><span><b>Match my logo colours</b><small>' + mfEsc(note) + '</small></span>' + dots + '</label>' +
+    '<label class="mf-tpl-match"><input type="checkbox" data-tanim' + (anim ? ' checked' : '') + '><span><b>Animation</b><small>' + (anim ? 'Moving background and question effects are on' : 'Off: only the chosen colours, calm and static') + '</small></span></label>' +
+    '<div class="mf-tpl-grid">' + mfTplCard(null, !cur, brand) +
+    cards(MF_TEMPLATES.filter(function (t) { return t.sp; })) +
+    '<div class="mf-tpl-group">Premium <span class="mf-tpl-group-n">(keeps its own colours)</span></div>' +
+    cards(MF_TEMPLATES.filter(function (t) { return t.pm; })) +
+    '<div class="mf-tpl-group">Quiz and fun <span class="mf-tpl-group-n">(keep their own colours)</span></div>' +
+    cards(MF_TEMPLATES.filter(function (t) { return t.sk && !t.sp && !t.pm; })) +
+    '<div class="mf-tpl-group">Moods</div>' +
+    cards(MF_TEMPLATES.filter(function (t) { return !t.sk && !t.sp; })) + '</div>';
+}
+
+// Rebuilds the cards only when something that changes how they look has changed (logo colours, animation, match switch,
+// accent colour). A plain template pick just moves the highlight, so the grid never flashes or loses its place.
+function mfTplFill(f, inl) {
+  var cols = mfTplAdaptOn(f) ? mfTplCols(f).join(',') : '';
+  var sig = [mfTplAdaptOn(f) ? 1 : 0, mfTplAnimOn(f) ? 1 : 0, f.logoDataUrl ? 1 : 0, cols, f.accentColor || ''].join('|');
+  if (inl._sig !== sig) { inl._sig = sig; inl.innerHTML = mfTplInnerHTML(f); }
+  var cur = f.formTemplate || '';
+  inl.querySelectorAll('.mf-tpl-card').forEach(function (c) { c.classList.toggle('on', (c.dataset.tid || '') === cur); });
+}
+
+function mfTplInit(box) {
+  box._mfInit = true;
+  box.innerHTML = '<div class="mf-look-note mf-tpl-std">Flow forms can use ready-made templates: colours, moving backgrounds and animations. Choose Flow above to see them here.</div>' +
+    '<div class="mf-tpl-reveal nt"><div class="mf-tpl-reveal-in"><div class="mf-tpl-inline"></div></div></div>';
+  box.addEventListener('click', function (e) {
     var c = e.target.closest('.mf-tpl-card'); if (!c) return;
-    mfTplSet(c.dataset.tid);
-    m.querySelectorAll('.mf-tpl-card').forEach(function (x) { x.classList.toggle('on', x === c); });
+    mfTplSet(c.dataset.tid || '');
   });
-  m.addEventListener('change', function (e) {
+  box.addEventListener('change', function (e) {
     var isAnim = e.target.matches('[data-tanim]');
     if (!isAnim && !e.target.matches('[data-tadapt]')) return;
     var g = mfGetCurrentForm(); if (!g) return;
@@ -157,44 +186,19 @@ function mfTplOpen() {
     mfTouch(g);
     if (isAnim && g.publishedId && typeof toast === 'function') toast('Animation setting changed. Press Update Link and share the new link.', 'info');
     if (document.getElementById('mfGdOverlay')) mfGdRender();
-    mfTplDraw();
+    mfLookSync();
   });
-  document.body.appendChild(m);
-  document.addEventListener('keydown', mfTplEsc);
-  mfTplEnsureColors(f);
-  mfTplDraw();
 }
 
-// (Re)draws the picker contents, e.g. after the match switch or once the logo colours are read.
-function mfTplDraw() {
-  var f = mfGetCurrentForm(), m = document.getElementById('mfTplModal'); if (!f || !m) return;
-  var grid = m.querySelector('.mf-tpl-grid'), keep = grid ? grid.scrollTop : 0;
-  var acc = f.accentColor || '#0073E6';
-  var lum = 0; var rgb = (typeof hexToRgbStr === 'function') ? hexToRgbStr(acc) : null;
-  if (rgb) { var p = rgb.split(',').map(Number); lum = (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255; }
-  var brand = '--gd1:' + (lum > 0.6 ? mixHex(acc, 25, '#0b1020') : mixHex(acc, 55, '#0b1020')) + ';--gd2:' + (lum > 0.6 ? mixHex(acc, 55, '#0b1020') : acc);
-  var cur = f.formTemplate || '', on = mfTplAdaptOn(f), anim = mfTplAnimOn(f), hasLogo = !!f.logoDataUrl;
-  var dots = on ? mfTplCols(f).map(function (c) { return '<i class="mf-tpl-dot" style="background:' + mfEsc(c) + '"></i>'; }).join('') : '';
-  var note = hasLogo ? (on ? 'Using your logo colours' : 'Using each template\'s own colours') : 'No logo yet. Upload one in Design and the templates recolour to match it. Switch on to use your accent colour.';
-  m.innerHTML = '<div class="mf-tpl-panel"><div class="mf-tpl-head"><div><h3>Choose a template</h3><p>Changes the look of your Flow form: colours, moving background and how questions appear. Hover a card to see it move.</p></div>' +
-    '<button type="button" class="mf-tpl-x" data-tclose aria-label="Close">×</button></div>' +
-    '<label class="mf-tpl-match"><input type="checkbox" data-tadapt' + (on ? ' checked' : '') + '><span><b>Match my logo colours</b><small>' + mfEsc(note) + '</small></span>' + dots + '</label>' +
-    '<label class="mf-tpl-match"><input type="checkbox" data-tanim' + (anim ? ' checked' : '') + '><span><b>Animation</b><small>' + (anim ? 'Moving background and question effects are on' : 'Off: only the chosen colours, calm and static') + '</small></span></label>' +
-    '<div class="mf-tpl-grid">' + mfTplCard(null, !cur, brand) +
-    MF_TEMPLATES.filter(function (t) { return t.sp; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') +
-    '<div class="mf-tpl-group">Premium <span style="text-transform:none;letter-spacing:0;font-weight:500">(keeps its own colours)</span></div>' +
-    MF_TEMPLATES.filter(function (t) { return t.pm; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') +
-    '<div class="mf-tpl-group">Quiz and fun <span style="text-transform:none;letter-spacing:0;font-weight:500">(keep their own colours)</span></div>' +
-    MF_TEMPLATES.filter(function (t) { return t.sk && !t.sp && !t.pm; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') +
-    '<div class="mf-tpl-group">Moods</div>' +
-    MF_TEMPLATES.filter(function (t) { return !t.sk && !t.sp; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') + '</div></div>';
-  var g2 = m.querySelector('.mf-tpl-grid'); if (g2) g2.scrollTop = keep;
+// Kept for old callers: makes sure the form is Flow, opens the Look panel and brings the templates into view.
+function mfTplOpen() {
+  var f = mfGetCurrentForm(); if (!f) return;
+  if (f.formStyle !== 'guided' && typeof mfSetFormStyle === 'function') mfSetFormStyle('guided');
+  if (typeof window.mfRailOpen === 'function') window.mfRailOpen('look');
+  var box = document.getElementById('mfLookTpl');
+  if (box) setTimeout(function () { try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }, 80);
 }
-function mfTplEsc(e) { if (e.key === 'Escape') mfTplClose(); }
-function mfTplClose() {
-  var m = document.getElementById('mfTplModal'); if (m) m.remove();
-  document.removeEventListener('keydown', mfTplEsc);
-}
+function mfTplClose() { /* no pop-up any more: the picker is part of the Look panel */ }
 
 function mfTplSet(id) {
   var f = mfGetCurrentForm(); if (!f) return;
@@ -206,26 +210,17 @@ function mfTplSet(id) {
 }
 
 // ─── Form look card (top of Make Forms > Design) ───
-// Shows which style is on (Standard | Flow tiles) and the template in use with a Browse button.
+// Standard | Flow tiles. Flow opens the template picker right under the tiles, Standard folds it away.
 function mfLookSync() {
   var card = document.getElementById('mfLookCard'), f = mfGetCurrentForm(); if (!card || !f) return;
   var guided = f.formStyle === 'guided';
   card.querySelectorAll('.mf-look-tile').forEach(function (b) { b.classList.toggle('on', b.dataset.s === (guided ? 'guided' : 'standard')); });
   var box = document.getElementById('mfLookTpl'); if (!box) return;
-  if (!guided) {
-    box.innerHTML = '<span class="mf-look-note">Flow forms can use ready-made templates: colours, moving backgrounds and animations.</span>' +
-      '<button type="button" class="btn-secondary mf-look-btn" onclick="mfTplOpen()">Try templates</button>';
-    return;
-  }
-  var t = mfTplEff(mfTplGet(f.formTemplate), f), sw, name, sub;
-  if (t) {
-    sw = 'linear-gradient(135deg,' + t.c1 + ',' + t.c2 + ')'; name = t.name;
-    sub = t.spv ? (MF_TPL_SP_SUB[t.spv] || 'Split screen') : t.sp ? 'Split screen + image wipe' : mfTplSub(t);
-  } else {
-    var acc = f.accentColor || '#0073E6';
-    sw = 'linear-gradient(135deg,' + mixHex(acc, 55, '#0b1020') + ',' + acc + ')'; name = 'Brand colour'; sub = 'Your own accent colour';
-  }
-  box.innerHTML = '<span class="mf-look-sw" style="background:' + sw + '"></span>' +
-    '<span class="mf-look-tn"><b>' + mfEsc(name) + '</b><small>' + mfEsc(sub) + '</small></span>' +
-    '<button type="button" class="btn-secondary mf-look-btn" onclick="mfTplOpen()">Browse templates</button>';
+  if (!box._mfInit) mfTplInit(box);
+  var reveal = box.querySelector('.mf-tpl-reveal'), inl = box.querySelector('.mf-tpl-inline'), std = box.querySelector('.mf-tpl-std');
+  if (guided) { mfTplEnsureColors(f); mfTplFill(f, inl); }
+  std.hidden = guided;
+  reveal.classList.toggle('open', guided);
+  reveal.inert = !guided; reveal.setAttribute('aria-hidden', guided ? 'false' : 'true');
+  if (reveal.classList.contains('nt')) requestAnimationFrame(function () { requestAnimationFrame(function () { reveal.classList.remove('nt'); }); });
 }
