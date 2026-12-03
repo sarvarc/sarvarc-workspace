@@ -1,5 +1,5 @@
 // ─── MAKE FORMS: GUIDED TEMPLATES ───
-// 24 ready-made looks for Flow forms (20 moods + 4 quiz and fun) (colours + animated background + how each
+// 29 ready-made looks for Flow forms (20 moods + 4 quiz and fun) (colours + animated background + how each
 // question screen enters). The choice is saved on the form as f.formTemplate and
 // travels with the public link as &tpl=<id>. "Brand colour" (no template) keeps the
 // form's own accent colour, exactly as before.
@@ -9,6 +9,8 @@ var MF_TEMPLATES = [
   {"id":"showcase","name":"Showcase","c1":"#f4f1f6","c2":"#e7dff0","fx":"sweep","tr":"up","k1":"rgba(185,138,78,.14)","k2":"rgba(74,31,94,.08)","bl":"none","bs":1,"b1":"#b98a4e","b2":"#4a1f5e","b3":"#f4f1f6","sp":1,"spv":"sc","sk":"l","fixed":1,"fn":"Bodoni+Moda:ital,wght@0,500;1,500&family=Manrope:wght@400;500;600"},
   {"id":"slats","name":"Slats","c1":"#0f1c2e","c2":"#e4572e","fx":"sweep","tr":"up","k1":"rgba(228,87,46,.16)","k2":"rgba(15,28,46,.08)","bl":"none","bs":1,"b1":"#e4572e","b2":"#0f1c2e","b3":"#c6d3e0","sp":1,"spv":"sl","sk":"l","fn":"Gloock&family=Figtree:wght@400;500;600"},
   {"id":"arches","name":"Arches","c1":"#12332e","c2":"#1b4a42","fx":"sweep","tr":"up","k1":"rgba(201,164,92,.16)","k2":"rgba(255,255,255,.06)","bl":"none","bs":1,"b1":"#c9a45c","b2":"#1b4a42","b3":"#b4c3c9","sp":1,"spv":"ar","sk":"d","fn":"Cormorant+Garamond:ital,wght@0,500;1,500&family=Jost:wght@400;500"},
+  // Premium (v6): Meridian Glass. See CHANGES-meridian-glass.md
+  {"id":"meridian","name":"Meridian Glass","c1":"#dfe5ff","c2":"#ffd9ec","fx":"glass","tr":"up","k1":"rgba(36,56,255,.22)","k2":"rgba(255,79,163,.20)","bl":"soft","bs":1,"b1":"#2438ff","b2":"#ff4fa3","b3":"#ffc94d","sk":"l","pm":1,"fixed":1,"fn":"Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600"},
   {"id":"aurora","name":"Aurora","c1":"#061a2b","c2":"#0f766e","fx":"aurora","tr":"up","k1":"rgba(94,234,212,.38)","k2":"rgba(167,139,250,.38)","bl":"morph","bs":1,"b1":"#2dd4bf","b2":"#818cf8","b3":"#34d399"},
   {"id":"midnight","name":"Midnight","c1":"#050816","c2":"#1e2a78","fx":"stars","tr":"fade","k1":"rgba(99,102,241,.30)","k2":"rgba(56,189,248,.20)","bl":"orbit","bs":1.1,"b1":"#6366f1","b2":"#38bdf8","b3":"#a78bfa"},
   {"id":"sunset","name":"Sunset","c1":"#4a1233","c2":"#d9480f","fx":"sweep","tr":"up","k1":"rgba(251,191,36,.35)","k2":"rgba(236,72,153,.35)","bl":"soft","bs":1,"b1":"#fb923c","b2":"#f43f5e","b3":"#fbbf24"},
@@ -84,7 +86,7 @@ function mfTplEnsureColors(f) {
   pdfedExtractLogoColors(f.logoDataUrl).then(function (cols) {
     f.logoColors = (cols || []).slice(0, 3); f.logoColorsSig = sig; mfTouch(f);
     if (document.getElementById('mfGdOverlay') && mfGetCurrentForm() === f) mfGdRender();
-    if (document.getElementById('mfTplInline')) mfTplDraw();
+    if (document.getElementById('mfTplModal')) mfTplDraw();
     mfLookSync();
   }).catch(function () { f.logoColorsSig = sig; });
 }
@@ -107,7 +109,7 @@ function mfGdTplApply(ov, f) {
   ov.style.setProperty('--fx1', t.k1); ov.style.setProperty('--fx2', t.k2);
 }
 
-var MF_TPL_FX_LABEL = { aurora: 'Aurora glow', stars: 'Twinkling stars', bubbles: 'Rising bubbles', snow: 'Falling snow', rain: 'Rain', grid: 'Moving grid', dots: 'Dot sheet', beams: 'Light beams', waves: 'Rolling waves', sweep: 'Light sweep', confetti: 'Confetti', pulse: 'Soft pulse', embers: 'Rising embers', fireflies: 'Fireflies', ripple: 'Ripples', petals: 'Falling petals', diamonds: 'Diamond lattice', stripes: 'Moving stripes', scan: 'Scan lines', bokeh: 'Bokeh lights',
+var MF_TPL_FX_LABEL = { aurora: 'Aurora glow', glass: 'Glass wall', stars: 'Twinkling stars', bubbles: 'Rising bubbles', snow: 'Falling snow', rain: 'Rain', grid: 'Moving grid', dots: 'Dot sheet', beams: 'Light beams', waves: 'Rolling waves', sweep: 'Light sweep', confetti: 'Confetti', pulse: 'Soft pulse', embers: 'Rising embers', fireflies: 'Fireflies', ripple: 'Ripples', petals: 'Falling petals', diamonds: 'Diamond lattice', stripes: 'Moving stripes', scan: 'Scan lines', bokeh: 'Bokeh lights',
   pixels: 'Pixel stars', chalk: 'Chalk doodles and dust', paper: 'Notebook page and doodles', halftone: 'Comic print dots' };
 var MF_TPL_BL_LABEL = { soft: 'dreamy glows', morph: 'morphing blobs', orbit: 'orbiting blobs', ring: 'glowing rings', float: 'floating orbs', none: '' };
 // "dreamy glows + aurora glow" for the mood looks, just the effect for the quiz and fun ones.
@@ -134,69 +136,64 @@ function mfTplCard(t, on, brand, anim) {
     '<span>' + mfEsc(name) + '<small>' + mfEsc(sub) + '</small></span></button>';
 }
 
-// The picker opens INSIDE the Look panel (no popup), so the form preview stays visible next to it
-// and every click on a card changes the preview right away.
 function mfTplOpen() {
   var f = mfGetCurrentForm(); if (!f) return;
   // Templates only apply to Flow forms: opening them from a Standard form switches it to Flow first.
   if (f.formStyle !== 'guided' && typeof mfSetFormStyle === 'function') mfSetFormStyle('guided');
-  if (typeof mfRailOpen === 'function') mfRailOpen('look');
-  var card = document.getElementById('mfLookCard'); if (!card) return;
-  var box = document.getElementById('mfTplInline');
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'mfTplInline'; box.className = 'mf-tpl-inline'; box.setAttribute('aria-label', 'Choose a template');
-    box.addEventListener('click', function (e) {
-      if (e.target.closest('[data-tclose]')) { mfTplClose(); return; }
-      var c = e.target.closest('.mf-tpl-card'); if (!c) return;
-      mfTplSet(c.dataset.tid);
-      box.querySelectorAll('.mf-tpl-card').forEach(function (x) { x.classList.toggle('on', x === c); });
-    });
-    box.addEventListener('change', function (e) {
-      var isAnim = e.target.matches('[data-tanim]');
-      if (!isAnim && !e.target.matches('[data-tadapt]')) return;
-      var g = mfGetCurrentForm(); if (!g) return;
-      if (isAnim) g.tplAnim = !!e.target.checked; else g.tplAdapt = !!e.target.checked;
-      mfTouch(g);
-      if (isAnim && g.publishedId && typeof toast === 'function') toast('Animation setting changed. Press Update Link and share the new link.', 'info');
-      if (document.getElementById('mfGdOverlay')) mfGdRender();
-      mfTplDraw();
-    });
-    card.appendChild(box);
-  }
+  mfTplClose();
+  var m = document.createElement('div');
+  m.id = 'mfTplModal'; m.className = 'mf-tpl-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Choose a template');
+  m.addEventListener('click', function (e) {
+    if (e.target === m || e.target.closest('[data-tclose]')) { mfTplClose(); return; }
+    var c = e.target.closest('.mf-tpl-card'); if (!c) return;
+    mfTplSet(c.dataset.tid);
+    m.querySelectorAll('.mf-tpl-card').forEach(function (x) { x.classList.toggle('on', x === c); });
+  });
+  m.addEventListener('change', function (e) {
+    var isAnim = e.target.matches('[data-tanim]');
+    if (!isAnim && !e.target.matches('[data-tadapt]')) return;
+    var g = mfGetCurrentForm(); if (!g) return;
+    if (isAnim) g.tplAnim = !!e.target.checked; else g.tplAdapt = !!e.target.checked;
+    mfTouch(g);
+    if (isAnim && g.publishedId && typeof toast === 'function') toast('Animation setting changed. Press Update Link and share the new link.', 'info');
+    if (document.getElementById('mfGdOverlay')) mfGdRender();
+    mfTplDraw();
+  });
+  document.body.appendChild(m);
+  document.addEventListener('keydown', mfTplEsc);
   mfTplEnsureColors(f);
   mfTplDraw();
-  mfLookSync();
-  try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
 }
-function mfTplToggle() { if (document.getElementById('mfTplInline')) mfTplClose(); else mfTplOpen(); }
 
 // (Re)draws the picker contents, e.g. after the match switch or once the logo colours are read.
 function mfTplDraw() {
-  var f = mfGetCurrentForm(), m = document.getElementById('mfTplInline'); if (!f || !m) return;
-  var sc = m.closest('.mf-fields-panel'), keep = sc ? sc.scrollTop : 0;
+  var f = mfGetCurrentForm(), m = document.getElementById('mfTplModal'); if (!f || !m) return;
+  var grid = m.querySelector('.mf-tpl-grid'), keep = grid ? grid.scrollTop : 0;
   var acc = f.accentColor || '#0073E6';
   var lum = 0; var rgb = (typeof hexToRgbStr === 'function') ? hexToRgbStr(acc) : null;
   if (rgb) { var p = rgb.split(',').map(Number); lum = (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255; }
   var brand = '--gd1:' + (lum > 0.6 ? mixHex(acc, 25, '#0b1020') : mixHex(acc, 55, '#0b1020')) + ';--gd2:' + (lum > 0.6 ? mixHex(acc, 55, '#0b1020') : acc);
   var cur = f.formTemplate || '', on = mfTplAdaptOn(f), anim = mfTplAnimOn(f), hasLogo = !!f.logoDataUrl;
   var dots = on ? mfTplCols(f).map(function (c) { return '<i class="mf-tpl-dot" style="background:' + mfEsc(c) + '"></i>'; }).join('') : '';
-  var note = hasLogo ? (on ? 'Using your logo colours' : 'Using each template\'s own colours') : 'No logo yet. Upload one in Brand and the templates recolour to match it. Switch on to use your accent colour.';
-  m.innerHTML = '<div class="mf-tpl-head"><div><h3>Choose a template</h3><p>Click a card and your form changes on the right. Hover a card to see it move.</p></div>' +
-    '<button type="button" class="mf-tpl-x" data-tclose aria-label="Hide templates" title="Hide templates">×</button></div>' +
+  var note = hasLogo ? (on ? 'Using your logo colours' : 'Using each template\'s own colours') : 'No logo yet. Upload one in Design and the templates recolour to match it. Switch on to use your accent colour.';
+  m.innerHTML = '<div class="mf-tpl-panel"><div class="mf-tpl-head"><div><h3>Choose a template</h3><p>Changes the look of your Flow form: colours, moving background and how questions appear. Hover a card to see it move.</p></div>' +
+    '<button type="button" class="mf-tpl-x" data-tclose aria-label="Close">×</button></div>' +
     '<label class="mf-tpl-match"><input type="checkbox" data-tadapt' + (on ? ' checked' : '') + '><span><b>Match my logo colours</b><small>' + mfEsc(note) + '</small></span>' + dots + '</label>' +
     '<label class="mf-tpl-match"><input type="checkbox" data-tanim' + (anim ? ' checked' : '') + '><span><b>Animation</b><small>' + (anim ? 'Moving background and question effects are on' : 'Off: only the chosen colours, calm and static') + '</small></span></label>' +
     '<div class="mf-tpl-grid">' + mfTplCard(null, !cur, brand) +
     MF_TEMPLATES.filter(function (t) { return t.sp; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') +
+    '<div class="mf-tpl-group">Premium <span style="text-transform:none;letter-spacing:0;font-weight:500">(keeps its own colours)</span></div>' +
+    MF_TEMPLATES.filter(function (t) { return t.pm; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') +
     '<div class="mf-tpl-group">Quiz and fun <span style="text-transform:none;letter-spacing:0;font-weight:500">(keep their own colours)</span></div>' +
-    MF_TEMPLATES.filter(function (t) { return t.sk && !t.sp; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') +
+    MF_TEMPLATES.filter(function (t) { return t.sk && !t.sp && !t.pm; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') +
     '<div class="mf-tpl-group">Moods</div>' +
-    MF_TEMPLATES.filter(function (t) { return !t.sk && !t.sp; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') + '</div>';
-  if (sc) sc.scrollTop = keep;
+    MF_TEMPLATES.filter(function (t) { return !t.sk && !t.sp; }).map(function (t) { return mfTplCard(mfTplEff(t, f), cur === t.id, '', anim); }).join('') + '</div></div>';
+  var g2 = m.querySelector('.mf-tpl-grid'); if (g2) g2.scrollTop = keep;
 }
+function mfTplEsc(e) { if (e.key === 'Escape') mfTplClose(); }
 function mfTplClose() {
-  var m = document.getElementById('mfTplInline'); if (m) m.remove();
-  if (typeof mfLookSync === 'function') mfLookSync();
+  var m = document.getElementById('mfTplModal'); if (m) m.remove();
+  document.removeEventListener('keydown', mfTplEsc);
 }
 
 function mfTplSet(id) {
@@ -212,12 +209,12 @@ function mfTplSet(id) {
 // Shows which style is on (Standard | Flow tiles) and the template in use with a Browse button.
 function mfLookSync() {
   var card = document.getElementById('mfLookCard'), f = mfGetCurrentForm(); if (!card || !f) return;
-  var guided = f.formStyle === 'guided', isOpen = !!document.getElementById('mfTplInline');
+  var guided = f.formStyle === 'guided';
   card.querySelectorAll('.mf-look-tile').forEach(function (b) { b.classList.toggle('on', b.dataset.s === (guided ? 'guided' : 'standard')); });
   var box = document.getElementById('mfLookTpl'); if (!box) return;
   if (!guided) {
     box.innerHTML = '<span class="mf-look-note">Flow forms can use ready-made templates: colours, moving backgrounds and animations.</span>' +
-      '<button type="button" class="btn-secondary mf-look-btn" onclick="mfTplToggle()">' + (isOpen ? 'Hide templates' : 'Try templates') + '</button>';
+      '<button type="button" class="btn-secondary mf-look-btn" onclick="mfTplOpen()">Try templates</button>';
     return;
   }
   var t = mfTplEff(mfTplGet(f.formTemplate), f), sw, name, sub;
@@ -230,5 +227,5 @@ function mfLookSync() {
   }
   box.innerHTML = '<span class="mf-look-sw" style="background:' + sw + '"></span>' +
     '<span class="mf-look-tn"><b>' + mfEsc(name) + '</b><small>' + mfEsc(sub) + '</small></span>' +
-    '<button type="button" class="btn-secondary mf-look-btn" onclick="mfTplToggle()">' + (isOpen ? 'Hide templates' : 'Browse templates') + '</button>';
+    '<button type="button" class="btn-secondary mf-look-btn" onclick="mfTplOpen()">Browse templates</button>';
 }
