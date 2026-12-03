@@ -528,15 +528,35 @@
 :is(.gd,.mf-gd)[data-sk] .sx-opt.sx-sel, :is(.gd,.mf-gd)[data-sk] .sx-opt.sx-sel.sx-act { background:var(--s-onbg); color:var(--s-ontx); }
 :is(.gd,.mf-gd)[data-sk] .sx-ck { background:var(--s-ontx); color:var(--s-onbg); }
 
-/* ---- Template picker inside the Look panel (no popup) ---- */
-.mf-tpl-inline { margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
-.mf-tpl-inline .mf-tpl-head { padding:0 0 10px; }
-.mf-tpl-inline .mf-tpl-head h3 { font-size:14px; }
-.mf-tpl-inline .mf-tpl-head p { font-size:11.5px; line-height:1.4; }
-.mf-tpl-inline .mf-tpl-match { margin:0 0 8px; padding:9px 11px; gap:10px; }
-.mf-tpl-inline .mf-tpl-grid { overflow:visible; padding:4px 0 2px; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.mf-tpl-inline .mf-tpl-card { padding:3px; }
-.mf-tpl-inline .mf-tpl-head p { display:none; }
-.mf-tpl-inline .mf-tpl-head { padding-bottom:8px; }
-.mf-tpl-inline .mf-tpl-match { padding:7px 10px; margin-bottom:6px; }
-.mf-tpl-inline .mf-tpl-match small { font-size:10.5px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+/* ═══ Meridian Glass (premium): a frosted glass pane over a moving scene. Light skin, own fonts, fixed colours. ═══
+   Look only (step 1). The scene behind the glass: soft colour clouds (blobs), a dark shape that crosses now and then
+   (.gd-bg::before) and a glowing ring that rises and fades (.gd-bg::after). The question sits on the glass (.gd-stage). */
+.gd[data-tpl="meridian"], .mf-gd[data-tpl="meridian"] {
+  --s-tx:#0a1230; --s-tx2:#4b5470; --s-ph:rgba(75,84,112,.5); --s-line:#c9cfdc; --s-focus:#2438ff;
+  --s-hf:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --s-hw:700; --s-hls:-.03em; --s-htt:none; --s-hsh:none;
+  --s-bf:"Instrument Sans","Segoe UI",system-ui,sans-serif; --s-cf:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --s-cw:500;
+  --s-fl:2px solid #c9cfdc;
+  --s-cbg:rgba(251,251,253,.72); --s-cbd:1px solid #c9cfdc; --s-cr:16px; --s-csh:inset 0 1px 0 #fff,0 18px 40px -22px rgba(10,18,48,.35); --s-ctx:#0a1230;
+  --s-chtf:translateY(-2px); --s-chsh:inset 0 1px 0 #fff,0 22px 44px -22px rgba(10,18,48,.45);
+  --s-kbg:transparent; --s-ktx:#4b5470; --s-kbd:1px solid #c9cfdc; --s-kr:9px;
+  --s-onbg:rgba(36,56,255,.10); --s-ontx:#0a1230; --s-onbd:1px solid #2438ff; --s-onsh:inset 0 1px 0 #fff,0 18px 40px -22px rgba(36,56,255,.5); --s-ontf:none;
+  --s-onkbg:#2438ff; --s-onktx:#fff; --s-ckbg:#2438ff; --s-cktx:#fff;
+  --s-abg:rgba(251,251,253,.72); --s-abd:1px solid #c9cfdc;
+  --s-qbg:#2438ff; --s-qtx:#fff; --s-qr:999px; --s-qrot:0deg;
+  --s-barh:4px; --s-barbg:rgba(10,18,48,.10); --s-bar:#2438ff; --s-barsh:0 0 14px #2438ff; --s-barr:3px;
+  --s-star:#fff; --s-starstk:1.5px #c9cfdc; --s-staron:#e8b84b;
+  --s-bbg:#2438ff; --s-btx:#fff; --s-bbd:0; --s-br:999px; --s-bsh:0 12px 26px -12px #2438ff; --s-bff:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --s-bw:700; --s-bfs:16px; --s-bls:0; --s-btt:none;
+  --s-bhtf:translateY(-2px); --s-bhsh:0 18px 30px -12px #2438ff; --s-batf:scale(.97); --s-bash:0 6px 14px -8px #2438ff;
+  --s-gbg:rgba(251,251,253,.8); --s-gtx:#0a1230; --s-gbd:1px solid #c9cfdc; --s-gsh:0 18px 40px -22px rgba(10,18,48,.35);
+  --s-errbg:#fff; --s-errbd:#d6336c; --s-errtx:#b4234f; --s-sgbd:1.5px dashed #c9cfdc; --s-sgbg:rgba(251,251,253,.8); }
+.gd[data-fx="glass"] .gd-bg, .mf-gd[data-fx="glass"]::before { background-image:linear-gradient(135deg,#dfe5ff,#ffd9ec 55%,#fff0c4); background-size:100% 100%; background-repeat:no-repeat; animation:none; }
+.gd[data-fx="glass"] .gd-bg::before { display:block; top:6%; bottom:6%; left:0; right:auto; width:20%; height:auto; border-radius:999px; background:linear-gradient(180deg,transparent,rgba(40,10,110,.55),transparent); opacity:0; animation:gdtShade 17s ease-in-out infinite 5s; }
+.gd[data-fx="glass"] .gd-bg::after { display:block; top:50%; bottom:auto; left:auto; right:8%; width:260px; height:260px; margin-top:-130px; background:conic-gradient(#2438ff,#ff4fa3,#ffd166,#4de2c5,#2438ff); -webkit-mask:radial-gradient(circle,transparent 46%,#000 48%,#000 60%,transparent 72%); mask:radial-gradient(circle,transparent 46%,#000 48%,#000 60%,transparent 72%); opacity:0; animation:gdtPortal 12s ease-in-out infinite 3s; }
+@keyframes gdtShade { 0% { opacity:0; transform:translateX(-160%); } 25% { opacity:.9; } 70% { opacity:.9; } 100% { opacity:0; transform:translateX(560%); } }
+@keyframes gdtPortal { 0% { opacity:0; transform:scale(.4) rotate(0); } 22% { opacity:.95; transform:scale(1) rotate(120deg); } 48% { opacity:.8; transform:scale(1.08) rotate(260deg); } 70%,100% { opacity:0; transform:scale(1.5) rotate(420deg); } }
+.gd[data-fx="glass"] .gd-stage { position:relative; isolation:isolate; flex:0 1 auto; align-self:center; margin:auto; width:min(1040px,100%); max-width:1040px; padding:44px 64px; border-radius:30px; border:1px solid rgba(10,18,48,.14); box-shadow:0 30px 70px -30px rgba(10,18,48,.5),inset 0 1px 0 rgba(255,255,255,.6); }
+.gd[data-fx="glass"] .gd-stage::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none; -webkit-backdrop-filter:blur(18px) saturate(1.5); backdrop-filter:blur(18px) saturate(1.5); background:linear-gradient(115deg,rgba(255,255,255,.28),rgba(251,251,253,.7) 26%,rgba(251,251,253,.7) 74%,rgba(255,255,255,.4)); }
+.gd[data-fx="glass"] .gd-stage::after { content:""; position:absolute; inset:-34px; z-index:-2; border-radius:60px; pointer-events:none; background:radial-gradient(closest-side,#2438ff,transparent 74%); opacity:.2; filter:blur(34px); }
+@media (max-width:760px) { .gd[data-fx="glass"] .gd-stage { width:100%; padding:22px 18px; } .gd[data-fx="glass"] .gd-bg::after { width:150px; height:150px; margin-top:-75px; } }
+@media (prefers-reduced-motion: reduce) { .gd[data-fx="glass"] .gd-bg::before { animation:none; opacity:0; } .gd[data-fx="glass"] .gd-bg::after { animation:none; opacity:.5; } }
+.gd[data-an="off"][data-fx="glass"] .gd-bg::before, .gd[data-an="off"][data-fx="glass"] .gd-bg::after { display:none; }
