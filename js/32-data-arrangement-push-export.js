@@ -1728,6 +1728,8 @@ function pdfedTextLooksLikeList(t) {
   if (t.bullet) return false; // already a real list — leave it alone
   const lines = String(t.text || '').split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length < 3) return false;
+  // already a written-out list (numbers, or bullet marks with indent): bulleting it again would double the markers
+  if (lines.every(l => /^(?:[•◦▪]|\d{1,2}[.)]|[a-z][.)])\s/.test(l))) return false;
   return lines.every(l => l.length > 0 && l.length <= 100);
 }
 

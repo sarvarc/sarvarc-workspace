@@ -151,11 +151,61 @@ function pdfedSmartCleanHeading(line) {
   return line.trim().replace(/^#{1,6}\s+/, '').replace(/:$/, '').trim();
 }
 
+// ── Lists: numbers and nesting ─────────────────────────────────────────────
+// A list pasted with numbers (1. 2. 3.) or with bullets inside bullets keeps them: the box is written out line by
+// line with its markers and indent. A flat bullet list is still a real <ul> list exactly as before.
+const PDFED_SMART_NUMBERED_RE = /^\s*(\d{1,2}[.)]|[a-z][.)])\s+(?=\S)/;
+const PDFED_SMART_BULLET_MARKS = ['•', '◦', '▪', '▪'];
+
+// raw lines (indent and marker still on them) -> [{ text, level, ordered, label }]
+function pdfedSmartListItems(rawLines) {
+  const widths = rawLines.map(l => {
+    const m = String(l).match(/^[ \t]*/)[0];
+    return m.replace(/\t/g, '    ').length;
+  });
+  const ranks = Array.from(new Set(widths)).sort((a, b) => a - b);
+  return rawLines.map((l, i) => {
+    const t = String(l).trim();
+    const num = t.match(PDFED_SMART_NUMBERED_RE);
+    return {
+      text: t.replace(PDFED_SMART_BULLET_RE, '').trim(),
+      level: Math.min(3, ranks.indexOf(widths[i])),
+      ordered: !!num,
+      label: num ? num[1] : null
+    };
+  });
+}
+
+// Does this list need the written-out form (numbers, or any nesting)?
+function pdfedSmartListNeedsText(items) {
+  return !!items && items.some(it => it.ordered || (it.level || 0) > 0);
+}
+
+// items -> text with markers and indent. Numbers count up per level and restart under a new parent.
+function pdfedSmartListToText(items) {
+  const counters = [];
+  return items.map(it => {
+    const lv = Math.max(0, Math.min(3, it.level || 0));
+    counters.length = lv + 1;
+    let marker;
+    if (it.ordered) {
+      const n = (counters[lv] || 0) + 1;
+      counters[lv] = n;
+      marker = it.label || (lv === 0 ? n + '.' : String.fromCharCode(96 + ((n - 1) % 26) + 1) + '.');
+    } else {
+      counters[lv] = 0;
+      marker = PDFED_SMART_BULLET_MARKS[lv];
+    }
+    return '    '.repeat(lv) + marker + ' ' + it.text;
+  }).join('\n');
+}
+
 // Turns the lines between tables into heading / paragraph / list segments.
 function pdfedSmartTextSegments(lines) {
   const out = [];
   let para = [];
   let list = [];
+  let listRaw = [];
   const flushPara = () => {
     if (!para.length) return;
     // Un-wrap hard-wrapped prose (line ends mid-sentence) but keep real breaks.
@@ -171,9 +221,9 @@ function pdfedSmartTextSegments(lines) {
   };
   const flushList = () => {
     if (!list.length) return;
-    if (list.length >= 2) out.push({ kind: 'list', lines: list.slice() });
-    else para.push(list[0]);
-    list = [];
+    if (list.length >= 2) out.push({ kind: 'list', lines: list.slice(), items: pdfedSmartListItems(listRaw) });
+    else para.push(PDFED_SMART_NUMBERED_RE.test(listRaw[0].trim()) ? listRaw[0].trim() : list[0]); // a lone "3. Title" keeps its number
+    list = []; listRaw = [];
   };
   const flushAll = () => { flushList(); flushPara(); };
 
@@ -184,9 +234,13 @@ function pdfedSmartTextSegments(lines) {
     const prevBlank = k === 0 || !lines[k - 1].trim();
     const next = k + 1 < lines.length ? lines[k + 1].trim() : '';
 
-    if (PDFED_SMART_BULLET_RE.test(line)) {
+    // "3. Key Performance Indicators" standing alone is a numbered heading, not a one-item list.
+    const nextLine = k + 1 < lines.length ? lines[k + 1] : '';
+    const lonelyNumbered = /^\s*\d{1,2}[.)]\s/.test(line) && !list.length && !PDFED_SMART_BULLET_RE.test(nextLine) && pdfedSmartIsStrongHeading(t);
+    if (PDFED_SMART_BULLET_RE.test(line) && !lonelyNumbered) {
       flushPara();
       list.push(t.replace(PDFED_SMART_BULLET_RE, '').trim());
+      listRaw.push(line);
       continue;
     }
     if (pdfedSmartIsStrongHeading(t) ||
@@ -200,6 +254,7 @@ function pdfedSmartTextSegments(lines) {
     if (/^[^:]{1,60}:\s+\S/.test(t) && t.length <= 100) {
       flushPara();
       list.push(t);
+      listRaw.push(line);
       continue;
     }
     flushList();
@@ -328,6 +383,11 @@ function pdfedSmartBuildItems(pg, segs, base, start, contentW, pageW) {
       const headText = (typeof pdfedMdStrip === 'function') ? pdfedMdStrip(seg.text) : seg.text;
       item = pdfedSmartNewTextItem(pg, base, headText, x, y, contentW, seg.level || 'section');
       counts.headings++;
+    } else if (seg.kind === 'list' && pdfedSmartListNeedsText(seg.items)) {
+      // numbered or nested: written out with its numbers and indent (plain lines, so it exports exactly as it looks)
+      item = pdfedSmartNewTextItem(pg, base, pdfedSmartListToText(seg.items), x, y, contentW, 'body');
+      if (typeof pdfedMdApplyToItem === 'function') pdfedMdApplyToItem(item);
+      counts.lists++;
     } else if (seg.kind === 'list') {
       item = pdfedSmartNewTextItem(pg, base, seg.lines.join('\n'), x, y, contentW, 'body');
       const liHtml = (typeof pdfedMdInlineHtml === 'function') ? pdfedMdInlineHtml : escapeHtml; // real bold from *markers* (js/104)

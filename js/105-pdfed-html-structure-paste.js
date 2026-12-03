@@ -85,17 +85,23 @@ function pdfedHtmlToSegments(html) {
   };
 
   const addList = el => {
-    const lines = [];
-    el.querySelectorAll('li').forEach(li => {
-      // the item's own text, without the text of any list nested inside it
-      const own = Array.from(li.childNodes)
-        .filter(c => !(c.nodeType === 1 && /^(ul|ol)$/i.test(c.tagName)))
-        .map(c => pdfedHtmlpInline(c, false, true)).join('');
-      const t = pdfedHtmlpTidy(own).replace(/\n/g, ' ');
-      if (t) lines.push(t);
-    });
-    if (lines.length >= 2) segs.push({ kind: 'list', lines });
-    else if (lines.length === 1) addParagraph(lines[0]);
+    const items = [];
+    const collect = (listEl, level) => {
+      const ordered = listEl.tagName.toLowerCase() === 'ol';
+      Array.from(listEl.children).forEach(li => {
+        if (li.tagName.toLowerCase() !== 'li') return;
+        // the item's own text, without the text of any list nested inside it
+        const own = Array.from(li.childNodes)
+          .filter(c => !(c.nodeType === 1 && /^(ul|ol)$/i.test(c.tagName)))
+          .map(c => pdfedHtmlpInline(c, false, true)).join('');
+        const t = pdfedHtmlpTidy(own).replace(/\n/g, ' ');
+        if (t) items.push({ text: t, level: Math.min(3, level), ordered, label: null });
+        Array.from(li.children).filter(c => /^(ul|ol)$/i.test(c.tagName)).forEach(sub => collect(sub, level + 1));
+      });
+    };
+    collect(el, 0);
+    if (items.length >= 2) segs.push({ kind: 'list', lines: items.map(i => i.text), items });
+    else if (items.length === 1) addParagraph(items[0].text);
   };
 
   const addTable = el => {
