@@ -1285,6 +1285,16 @@ document.addEventListener('paste', async function (e) {
   // pieces — so Refine Report sees real headings and real tables instead of one
   // big text box. A clipboard that is ONLY a table skips this and keeps using
   // the table paths just below.
+  // The clipboard's HTML knows what is a heading, a list and a table (js/105); the plain text of the same copy
+  // often does not (ChatGPT puts every table cell on its own line). So the HTML is read first.
+  if (html && typeof pdfedHtmlToSegments === 'function' && typeof pdfedSmartPasteSegments === 'function') {
+    let htmlSegs = null;
+    try { htmlSegs = pdfedHtmlToSegments(html); } catch (err) { htmlSegs = null; }
+    if (htmlSegs && pdfedSmartIsStructured(htmlSegs) && htmlSegs.some(sg => sg.kind !== 'table')) {
+      e.preventDefault();
+      if (pdfedSmartPasteSegments(htmlSegs, pos.x, pos.y)) return;
+    }
+  }
   if (plain && plain.trim() && typeof pdfedSmartSegmentText === 'function') {
     const smartSegs = pdfedSmartSegmentText(plain);
     if (pdfedSmartIsStructured(smartSegs) && smartSegs.some(sg => sg.kind !== 'table')) {

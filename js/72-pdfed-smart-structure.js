@@ -350,10 +350,14 @@ function pdfedSmartBuildItems(pg, segs, base, start, contentW, pageW) {
 // Returns true when it took over the paste (so the caller stops), false when
 // the text is plain enough that the normal single text box is the right result.
 function pdfedSmartPastePlainText(plain, cx, cy) {
+  return pdfedSmartPasteSegments(pdfedSmartSegmentText(plain), cx, cy);
+}
+
+// Same paste, for segments that are already read (plain text above, or the clipboard's HTML via js/105).
+function pdfedSmartPasteSegments(segs, cx, cy) {
   const idx = pdfed.active;
   const pg = pdfed.pages[idx];
   if (!pg) return false;
-  const segs = pdfedSmartSegmentText(plain);
   if (!pdfedSmartIsStructured(segs)) return false;
 
   if (!pg.placedTexts) pg.placedTexts = [];
