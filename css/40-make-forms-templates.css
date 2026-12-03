@@ -157,14 +157,7 @@
 @media (prefers-reduced-motion: reduce) { .gdx-blobs i { animation:none !important; } }
 
 /* ─── Template picker (Make Forms > Design > Flow) ─── */
-.mf-tpl-modal { position:fixed; inset:0; z-index:300000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(5,8,20,.72); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); animation:gdtFade .2s both; }
-.mf-tpl-panel { width:min(880px,100%); max-height:min(86vh,760px); display:flex; flex-direction:column; background:var(--bg2,#fff); color:var(--text,#111); border:1px solid var(--border); border-radius:18px; box-shadow:0 30px 80px -20px rgba(0,0,0,.6); overflow:hidden; }
-.mf-tpl-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:18px 22px 12px; }
-.mf-tpl-head h3 { margin:0 0 3px; font-size:18px; }
-.mf-tpl-head p { margin:0; font-size:12.5px; color:var(--text3); }
-.mf-tpl-x { border:0; background:none; color:var(--text3); font-size:22px; line-height:1; cursor:pointer; padding:2px 6px; }
-.mf-tpl-x:hover { color:var(--text); }
-.mf-tpl-grid { overflow:auto; padding:6px 22px 22px; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
+.mf-tpl-grid { padding:4px 3px 6px; display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:10px; }
 .mf-tpl-card { border:2px solid transparent; background:none; padding:4px; border-radius:16px; cursor:pointer; text-align:left; font-family:inherit; color:inherit; transition:border-color .2s, transform .2s; }
 .mf-tpl-card:hover { transform:translateY(-2px); }
 .mf-tpl-card.on { border-color:var(--cyan); }
@@ -177,8 +170,19 @@
 .mf-tpl-thumb::before { animation-play-state:paused !important; }
 .mf-tpl-card:hover .mf-tpl-thumb::before, .mf-tpl-card.on .mf-tpl-thumb::before { animation-play-state:running !important; }
 
+/* Inline picker inside the Look panel: folds open for Flow, folds away for Standard */
+.mf-tpl-reveal { display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows .34s cubic-bezier(.2,.8,.2,1), opacity .22s ease, visibility 0s linear .34s; }
+.mf-tpl-reveal.open { grid-template-rows:1fr; opacity:1; visibility:visible; transition:grid-template-rows .34s cubic-bezier(.2,.8,.2,1), opacity .26s ease .06s, visibility 0s; }
+.mf-tpl-reveal.nt, .mf-tpl-reveal.nt.open { transition:none; }
+.mf-tpl-reveal-in { min-height:0; overflow:hidden; }
+.mf-tpl-inl-h { margin:0 0 10px; }
+.mf-tpl-inl-h b { display:block; font-size:13px; color:var(--text); }
+.mf-tpl-inl-h small { display:block; margin-top:2px; font-size:11px; line-height:1.4; color:var(--text3); }
+.mf-tpl-group-n { text-transform:none; letter-spacing:0; font-weight:500; }
+@media (prefers-reduced-motion: reduce) { .mf-tpl-reveal, .mf-tpl-reveal.open { transition:none; } }
+
 /* Match-my-logo switch inside the picker */
-.mf-tpl-match { display:flex; align-items:center; gap:12px; margin:0 22px 10px; padding:10px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface2); cursor:pointer; font-size:13px; }
+.mf-tpl-match { display:flex; align-items:center; gap:12px; margin:0 0 10px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface2); cursor:pointer; font-size:13px; }
 .mf-tpl-match input { width:17px; height:17px; accent-color:var(--cyan); flex:none; cursor:pointer; }
 .mf-tpl-match span { flex:1; min-width:0; }
 .mf-tpl-match b { display:block; }
@@ -204,7 +208,7 @@
 .mf-look-art-gd i { display:block; width:36%; height:5px; border-radius:5px; background:rgba(255,255,255,.55); margin-top:6px; }
 .mf-look-art-gd u { position:absolute; right:10px; bottom:9px; width:26px; height:11px; border-radius:6px; background:#fff; }
 @media (prefers-reduced-motion: reduce) { .mf-look-tile { transition:none; } }
-.mf-look-tpl { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
+.mf-look-tpl { margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
 .mf-look-sw { flex:none; width:44px; height:34px; border-radius:9px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.25); }
 .mf-look-tn { flex:1; min-width:0; max-width:calc(100% - 56px); display:flex; flex-direction:column; }
 .mf-look-tn b { font-size:12.5px; color:var(--text); }
