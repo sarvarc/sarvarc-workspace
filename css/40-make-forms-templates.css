@@ -242,6 +242,62 @@
 @keyframes gdtPop { 0% { opacity:0; transform:scale(.84) translateY(14px); } 60% { opacity:1; transform:scale(1.035); } 100% { opacity:1; transform:none; } }
 .gd[data-tr="pop"] .gd-stage.gd-fwd > *, .gd[data-tr="pop"] .gd-stage.gd-back > * { animation-name:gdtPop; }
 .mf-gd[data-tr="pop"] .mf-gd-screen:not(.mf-gd-shake) { animation-name:gdtPop; }
+
+/* ─── ASSEMBLE: every piece of the screen flies in from a different side and locks together (data-tr="assemble") ─── */
+@keyframes gdtAssemble { 0% { opacity:0; transform:translate3d(var(--ax,0),var(--ay,40px),-220px) rotate(var(--ar,0deg)) scale(.7); filter:blur(14px); } 55% { opacity:1; } 100% { opacity:1; transform:none; filter:none; } }
+@keyframes gdtBeam { 0% { transform:scaleX(0); opacity:0; } 35% { transform:scaleX(1); opacity:1; } 100% { transform:scaleX(1); opacity:0; } }
+.gd[data-tr="assemble"] .gd-stage.gd-fwd > *, .gd[data-tr="assemble"] .gd-stage.gd-back > * { animation-name:gdtAssemble; animation-duration:1s; animation-timing-function:cubic-bezier(.16,1,.3,1); animation-delay:calc(var(--i,0) * 80ms + 280ms); }
+.gd[data-tr="assemble"] .gd-stage { overflow-x:clip; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+1) { --ax:-70vw; --ay:-24vh; --ar:-14deg; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+2) { --ax:64vw; --ay:-34vh; --ar:10deg; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+3) { --ax:-60vw; --ay:36vh; --ar:8deg; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+4) { --ax:70vw; --ay:26vh; --ar:-12deg; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+5) { --ax:0vw; --ay:70vh; --ar:6deg; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+6) { --ax:-48vw; --ay:-60vh; --ar:-8deg; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+7) { --ax:0vw; --ay:-70vh; --ar:12deg; }
+.gd[data-tr="assemble"] .gd-stage > :nth-child(8n+8) { --ax:56vw; --ay:60vh; --ar:-6deg; }
+.gd[data-tr="assemble"] .gd-stage.gd-fwd::before, .gd[data-tr="assemble"] .gd-stage.gd-back::before { content:""; position:absolute; left:var(--gd-px,24px); right:var(--gd-px,24px); top:50%; height:2px; margin-top:-1px; z-index:2; pointer-events:none; border-radius:2px; background:linear-gradient(90deg,transparent,#fff,transparent); box-shadow:0 0 26px 5px var(--s-focus,#7c8cff); animation:gdtBeam .9s cubic-bezier(.2,.7,.2,1) both; }
+.mf-gd[data-tr="assemble"] .mf-gd-screen:not(.mf-gd-shake) { --ax:-30vw; --ay:20vh; --ar:-8deg; animation-name:gdtAssemble; animation-duration:1s; animation-timing-function:cubic-bezier(.16,1,.3,1); }
+/* ─── CINE background: slow soft light that drifts like a lens flare in a dark room, with a film vignette and fine grain ─── */
+@keyframes gdtGrain { 0% { transform:translate(0,0); } 20% { transform:translate(-14px,9px); } 40% { transform:translate(11px,-12px); } 60% { transform:translate(-8px,-6px); } 80% { transform:translate(13px,10px); } 100% { transform:translate(0,0); } }
+@keyframes gdtCineB { from { background-position:0% 100%,100% 0%,50% 50%; } to { background-position:100% 0%,0% 100%,30% 70%; } }
+.gd[data-fx="cine"] .gd-bg, .mf-gd[data-fx="cine"]::before { background-image:radial-gradient(42% 48% at 22% 28%,var(--fx1),transparent 72%),radial-gradient(38% 44% at 80% 70%,var(--fx2),transparent 72%),radial-gradient(30% 34% at 55% 45%,rgba(255,170,120,.10),transparent 70%); background-size:160% 160%,150% 150%,140% 140%; background-repeat:no-repeat; animation:gdtCineB 26s ease-in-out infinite alternate; filter:blur(28px) saturate(1.15); }
+.gd[data-fx="cine"] .gd-bg::before { display:block; top:-40px; left:-40px; right:-40px; bottom:-40px; width:auto; height:auto; border-radius:0; filter:none; background:radial-gradient(ellipse at 50% 45%,transparent 38%,rgba(0,0,0,.72) 100%),url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); background-blend-mode:normal; opacity:.9; animation:gdtGrain .9s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .gd[data-fx="cine"] .gd-bg, .gd[data-fx="cine"] .gd-bg::before { animation:none !important; } }
+
+/* ─── DOLLY ZOOM on open: the form rushes toward you while the background pulls the other way (plays once, on the first screen) ─── */
+@keyframes gdtDollyFg { 0% { transform:perspective(900px) translate3d(0,0,-640px) scale(.8); filter:blur(12px); opacity:0; } 35% { opacity:1; } 100% { transform:none; filter:none; opacity:1; } }
+@keyframes gdtDollyBg { 0% { scale:2.6; opacity:.2; } 100% { scale:1; opacity:1; } }
+.gd[data-tr="assemble"] .gd-stage { animation:gdtDollyFg 2.2s cubic-bezier(.16,.84,.24,1) both; transform-origin:50% 50%; }
+.gd[data-tr="assemble"][data-fx="cine"] .gd-bg { animation:gdtCineB 26s ease-in-out infinite alternate, gdtDollyBg 2.4s cubic-bezier(.16,.84,.24,1) both; }
+.gd[data-tr="assemble"] .gd-stage.gd-fwd:has(> h1) > * { animation-name:gdtFade; animation-duration:1.1s; animation-timing-function:ease-out; animation-delay:calc(var(--i,0) * 140ms + 1.2s); }
+.gd[data-tr="assemble"] .gd-stage.gd-fwd:has(> h1)::before { display:none; }
+@media (prefers-reduced-motion: reduce) { .gd[data-tr="assemble"] .gd-stage, .gd[data-tr="assemble"][data-fx="cine"] .gd-bg { animation:none !important; } }
+
+/* ─── FOLD background: bright 3D boxes that unfold into flat nets, refold, repeat (JS adds the boxes: gdFoldBoxes) ─── */
+.gd[data-fx="fold"] .gd-bg { background:radial-gradient(130% 100% at 50% 35%,var(--gd2),var(--gd1)); }
+.gd[data-fx="fold"] .gd-bg::before { display:none; }
+.gd[data-fx="fold"] .gd-bg::after { display:block; content:""; position:absolute; inset:0; width:auto; height:auto; border-radius:0; animation:none; background:radial-gradient(ellipse 52% 46% at 50% 50%,rgba(5,8,26,.78),rgba(5,8,26,.38) 58%,transparent 100%); z-index:2; }
+.gd-fold { position:absolute; inset:0; z-index:1; pointer-events:none; overflow:hidden; }
+.gdf-w { position:absolute; width:var(--s); height:var(--s); perspective:900px; animation:gdfFloat 11s ease-in-out infinite alternate; animation-delay:calc(var(--d) * -4s); }
+.gdf-b { position:absolute; inset:0; transform-style:preserve-3d; transform:rotateX(var(--rx)) rotateZ(var(--rz)) translateZ(var(--z)); }
+.gdf-f { position:absolute; left:0; top:0; width:100%; height:100%; transform-style:preserve-3d; border-radius:8%; background:linear-gradient(rgba(0,0,0,var(--sh,0)),rgba(0,0,0,var(--sh,0))),linear-gradient(150deg,rgba(255,255,255,.4),rgba(255,255,255,0) 48%,rgba(0,0,0,.22)),var(--c); box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42),0 0 30px -2px var(--c); animation-duration:8s; animation-timing-function:cubic-bezier(.55,0,.2,1); animation-iteration-count:infinite; animation-direction:alternate; animation-fill-mode:both; }
+.gdf-base { --sh:.18; }
+.gdf-n { top:-100%; --sh:0; transform-origin:50% 100%; animation-name:gdfN; animation-delay:calc(var(--d) * 1s + .5s); }
+.gdf-s { top:100%; --sh:.3; transform-origin:50% 0; animation-name:gdfS; animation-delay:calc(var(--d) * 1s + .95s); }
+.gdf-e { left:100%; --sh:.12; transform-origin:0 50%; animation-name:gdfE; animation-delay:calc(var(--d) * 1s + .7s); }
+.gdf-wl { left:-100%; --sh:.22; transform-origin:100% 50%; animation-name:gdfW; animation-delay:calc(var(--d) * 1s + .82s); }
+.gdf-lid { top:-100%; --sh:-.1; transform-origin:50% 100%; animation-name:gdfLid; animation-delay:calc(var(--d) * 1s); }
+@keyframes gdfN { 0%,14% { transform:rotateX(-90deg); } 56%,100% { transform:rotateX(0deg); } }
+@keyframes gdfS { 0%,14% { transform:rotateX(90deg); } 56%,100% { transform:rotateX(0deg); } }
+@keyframes gdfE { 0%,14% { transform:rotateY(-90deg); } 56%,100% { transform:rotateY(0deg); } }
+@keyframes gdfW { 0%,14% { transform:rotateY(90deg); } 56%,100% { transform:rotateY(0deg); } }
+@keyframes gdfLid { 0%,6% { transform:rotateX(-90deg); } 40%,100% { transform:rotateX(0deg); } }
+@keyframes gdfFloat { from { transform:translate3d(0,-1.4vmin,0) rotate(-1.5deg); } to { transform:translate3d(0,1.4vmin,0) rotate(1.5deg); } }
+.gd[data-tr="assemble"][data-fx="fold"] .gd-bg { animation:gdtDollyBg 2.4s cubic-bezier(.16,.84,.24,1) both; }
+.mf-gd[data-fx="fold"]::before { background-image:radial-gradient(40% 46% at 18% 24%,var(--fx1),transparent 70%),radial-gradient(40% 46% at 84% 76%,var(--fx2),transparent 70%); background-repeat:no-repeat; }
+@media (prefers-reduced-motion: reduce) { .gdf-w, .gdf-f { animation:none !important; } .gd[data-tr="assemble"][data-fx="fold"] .gd-bg { animation:none !important; } }
+@media (prefers-reduced-motion: reduce) { .gd[data-tr="assemble"] .gd-stage::before { display:none !important; } }
 .gd[data-bl="none"] .gdx-blobs, .mf-gd[data-bl="none"] .gdx-blobs { display:none; }
 
 /* ── fx: pixels (Arcade) = two layers of pixel stars falling at different speeds + scan lines ── */
