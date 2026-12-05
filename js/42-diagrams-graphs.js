@@ -4539,19 +4539,27 @@ async function dgPushAllMultiCharts(mode) {
       // All charts tiled onto the page currently open, sized to fit without overlapping.
       let idx = pdfed.active;
       if (typeof idx !== 'number' || idx < 0 || idx >= pdfed.pages.length) idx = 0;
-      const startPg = pdfed.pages[idx];
-      const { w: pageW, h: pageH } = dgPageRawSize(startPg);
+      const pg = pdfed.pages[idx];
+      const { w: pageW, h: pageH } = dgPageRawSize(pg);
       const n = dgMultiCharts.length;
       const cols = n <= 1 ? 1 : 2;
+      const rows = Math.ceil(n / cols);
       const margin = Math.round(pageW * 0.04);
       const cellW = (pageW - margin * (cols + 1)) / cols;
-
-      // One tile = title text box, chart image, and its own data table (same paired idea as the
-      // "new page per chart" destination, scaled to fit one cell).
-      const placeTile = (pg, spec, cellX, cellY, cellH) => {
+      const cellH = (pageH - margin * (rows + 1)) / rows;
+      if (!pg.placedTables) pg.placedTables = [];
+      dgMultiCharts.forEach((spec, i) => {
         const canvas = dgRenderSpecChartOnlyCanvas(spec);
         const dataUrl = canvas.toDataURL('image/png');
         const aspect = canvas.height / canvas.width;
+        const col = i % cols, row = Math.floor(i / cols);
+        const cellX = margin + col * (cellW + margin);
+        const cellY = margin + row * (cellH + margin);
+        // Each cell stacks three things: a real title text box (crisp at any
+        // tile size, unlike a title baked into the shrunken chart raster
+        // used to be), the chart, then its own data table underneath — same
+        // paired idea as the "new page per chart" destination above, just
+        // scaled down to fit inside one tile.
         const titleH = Math.min(20, Math.round(cellH * 0.09));
         pg.placedTexts.push({
           id: 'ptxt_' + (++pdfedPlacedTextSeq),
@@ -4568,87 +4576,22 @@ async function dgPushAllMultiCharts(mode) {
         const y = chartCellTop + (chartCellH - h) / 2;
         dgBakePlacedImage(pg, dataUrl, x, y, w, h);
         const tableY = chartCellTop + chartCellH + Math.round(cellH * 0.03);
-        const table = dgBuildTableForSpec(spec, cellX, tableY, cellW, cellY + cellH - tableY);
+        const tableAvailH = cellY + cellH - tableY;
+        const table = dgBuildTableForSpec(spec, cellX, tableY, cellW, tableAvailH);
         if (table) {
           table.zIndex = pdfedNextZ(pg);
           pg.placedTables.push(table);
         }
-      };
-      const ensureArrays = (pg) => {
-        if (!pg.placedTables) pg.placedTables = [];
-        if (!pg.placedTexts) pg.placedTexts = [];
-        if (!pg.placedImages) pg.placedImages = [];
-      };
-      ensureArrays(startPg);
-
-      // Where does the content already on this page end? Charts pushed earlier (or any text, table or
-      // picture) must never be covered by a new batch, which is what used to happen: every batch was
-      // tiled from the top-left corner again, so the second push landed right on top of the first.
-      let bottom = 0;
-      const realImgs = (startPg.placedImages || []).filter(im =>
-        !im._sectionIcon && !im._sectionDivider && !im._sectionBar && !im._headerDivider && !im._watermark);
-      try {
-        (startPg.placedTables || []).forEach(t => { bottom = Math.max(bottom, (t.y || 0) + (t.rowHeights || []).reduce((a, b) => a + b, 0)); });
-        (startPg.placedTexts || []).forEach(t => {
-          const th = (typeof pdfedEstimateTextHeight === 'function') ? pdfedEstimateTextHeight(t, pageW, margin) : (t.fontSize || 12) * 1.5;
-          bottom = Math.max(bottom, (t.y || 0) + th);
-        });
-        realImgs.forEach(im => { bottom = Math.max(bottom, (im.y || 0) + (im.h || 0)); });
-        // Uploaded PDF pages keep their content in the page picture, not in placed items.
-        if (!bottom && startPg.type !== 'blank' && typeof pdfedMeasureRasterContentBounds === 'function') {
-          const b = await pdfedMeasureRasterContentBounds(startPg.dataUrl);
-          if (b && b.h) bottom = Math.round(b.contentBottom * (pageH / b.h));
-        }
-      } catch (e) { console.warn('Could not measure page content before pushing charts', e); }
-
-      const touched = [idx];
-      let newPages = 0;
-      if (!bottom) {
-        // Empty page: unchanged behaviour, charts share the page in an even grid.
-        const rows = Math.ceil(n / cols);
-        const cellH = (pageH - margin * (rows + 1)) / rows;
-        dgMultiCharts.forEach((spec, i) => {
-          placeTile(startPg, spec, margin + (i % cols) * (cellW + margin), margin + Math.floor(i / cols) * (cellH + margin), cellH);
-        });
-      } else {
-        // Page already has content: new charts start BELOW it. When the rest of the page is too short
-        // for another row, the remaining charts continue on a fresh page added at the end.
-        const cellH = Math.round((pageH - margin * 3) / 2);   // two rows per full page
-        let pg = startPg, pgIdx = idx, y = Math.round(bottom + margin);
-        for (let i = 0; i < n; i += cols) {
-          if (y + cellH > pageH - margin) {
-            const { w: eW, h: eH } = dgPageRawSize(null);
-            const bg = document.createElement('canvas');
-            bg.width = eW; bg.height = eH;
-            const bctx = bg.getContext('2d');
-            bctx.fillStyle = '#ffffff';
-            bctx.fillRect(0, 0, eW, eH);
-            const fresh = { type: 'blank', dataUrl: bg.toDataURL('image/png'), modified: true, edits: {}, textBlocks: [], placedTexts: [], placedImages: [], placedTables: [], label: 'Diagram', bgColor: '#ffffff', pageMM: [210, 297] };
-            pdfed.pages.push(fresh);
-            if (state && state.stats) state.stats.pages++;
-            pg = fresh; pgIdx = pdfed.pages.length - 1; y = margin; newPages++;
-            touched.push(pgIdx);
-          }
-          for (let c = 0; c < cols && i + c < n; c++) {
-            placeTile(pg, dgMultiCharts[i + c], margin + c * (cellW + margin), y, cellH);
-          }
-          y += cellH + margin;
-        }
-      }
-      touched.forEach(t => pdfedMarkModified(t));
-      if (typeof updateStats === 'function') updateStats();
+      });
+      pdfedMarkModified(idx);
       navigate('pdfeditor');
       if (typeof pdfedBuildStrip === 'function') await pdfedBuildStrip();
       if (typeof pdfedGoto === 'function') await pdfedGoto(idx);
-      touched.forEach(t => {
-        pdfedRenderPlacedImages(t);
-        pdfedRenderPlacedTexts(t);
-        if (typeof pdfedRenderPlacedTables === 'function') pdfedRenderPlacedTables(t);
-      });
+      pdfedRenderPlacedImages(idx);
+      pdfedRenderPlacedTexts(idx);
+      if (typeof pdfedRenderPlacedTables === 'function') pdfedRenderPlacedTables(idx);
       setTimeout(() => { if (typeof pdfedZoomFit === 'function') pdfedZoomFit(); }, 120);
-      toast(newPages
-        ? `Added ${n} charts below your existing content. The page was full, so ${newPages} new page${newPages > 1 ? 's were' : ' was'} added at the end`
-        : (bottom ? `Added ${n} charts below the existing content on this page` : `Added ${n} charts (with their data tables) to the live Workspace page`), 'success');
+      toast(`Added ${dgMultiCharts.length} charts (with their data tables) to the live Workspace page`, 'success');
     }
   } catch (err) {
     console.error(err);
@@ -10468,6 +10411,87 @@ window.sarvarcDashDrawChart = function (canvas, h) {
   window.dgDrawChartSpec = dgDrawChartSpec;
   window.dgRenderMultiChartGallery = dgRenderMultiChartGallery;
   window.dgSetMultiCharts = function (arr) { dgMultiCharts = arr; };
+})();
+
+// ── Table tabs hook (js/106). Lets the tab bar save and load a whole chart workspace
+// (chart state, gallery charts, uploaded table, column picks, titles) without reaching into
+// this private scope. snapshot() copies what is on screen; restore(snap) puts it back;
+// restore(null) gives a blank canvas for a brand new tab. Nothing here runs by itself. ──
+window.dgTabApi = (function () {
+  const g = id => document.getElementById(id);
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const BLANK = { type: 'bar', rows: [], groupedCategories: [], groupedSeries: [], texts: [],
+    sameColorMode: false, sameColor: '#00C2FF', barRadius: 8, currencySymbol: '$', formatUserSet: false };
+  function hasContent() {
+    return !!(dgUploadParsed || (Array.isArray(dgMultiCharts) && dgMultiCharts.length));
+  }
+  function snapshot() {
+    const ls = g('dgLabelColSelect'), fm = g('dgFormatSelect'), gal = g('dgMultiGallery');
+    return {
+      state: clone(dgState),
+      multi: clone(dgMultiCharts || []),
+      activeIdx: dgActiveMultiChartIdx,
+      upload: dgUploadParsed || null,
+      title: (g('dgTitleInput') || {}).value || '',
+      xt: (g('dgXAxisTitleInput') || {}).value || '',
+      yt: (g('dgYAxisTitleInput') || {}).value || '',
+      labelCol: ls ? ls.value : '',
+      valueCols: dgUploadParsed ? dgGetCheckedValueCols() : [],
+      fmt: fm ? fm.value : 'plain',
+      galleryCollapsed: !!(gal && gal.classList.contains('collapsed'))
+    };
+  }
+  function restore(snap) {
+    const s = snap || {};
+    dgSelected.clear();
+    try { dgHidePtxtToolbar(); } catch (e) { /* toolbar not open */ }
+    const st = clone(s.state || BLANK);
+    Object.keys(st).forEach(k => { dgState[k] = st[k]; });
+    dgActiveMultiChartIdx = null;
+    dgUploadParsed = s.upload || null;
+    dgMultiCharts = clone(s.multi || []);
+
+    const nm = g('dgUploadFileName'); if (nm) nm.textContent = dgUploadParsed ? dgUploadParsed.fileName : '';
+    const vc = g('dgValueColChecks'); if (vc) vc.innerHTML = '';
+    const ls = g('dgLabelColSelect'); if (ls) ls.innerHTML = '';
+    const hint = g('dgUploadHint'); if (hint) hint.textContent = '';
+    const pv = g('dgUploadPreview'); if (pv) pv.innerHTML = '';
+    const fi = g('dgFileInput'); if (fi) fi.value = '';
+    if (dgUploadParsed) {
+      dgPopulateUploadSelectors();
+      if (ls && s.labelCol !== undefined && s.labelCol !== '') ls.value = s.labelCol;
+      if (vc) vc.innerHTML = '';
+      dgRenderValueColChecks(-1);
+      const want = new Set((s.valueCols || []).map(Number));
+      document.querySelectorAll('#dgValueColChecks input[type="checkbox"]').forEach(cb => {
+        cb.checked = want.has(parseInt(cb.value, 10));
+      });
+      dgSyncQuickAxisSelects();
+    }
+    const ti = g('dgTitleInput'); if (ti) ti.value = snap ? (s.title || '') : 'Chart Title';
+    const xi = g('dgXAxisTitleInput'); if (xi) xi.value = s.xt || '';
+    const yi = g('dgYAxisTitleInput'); if (yi) yi.value = s.yt || '';
+    const fm = g('dgFormatSelect'); if (fm) fm.value = s.fmt || 'plain';
+    try { dgSyncFormatUI(); } catch (e) { /* format UI not ready */ }
+
+    dgRenderMultiChartGallery(); // also clears the active gallery slot
+    const gal = g('dgMultiGallery');
+    if (gal && dgMultiCharts.length && s.galleryCollapsed) gal.classList.add('collapsed');
+    if (s.activeIdx != null && dgMultiCharts[s.activeIdx]) {
+      dgActiveMultiChartIdx = s.activeIdx;
+      document.querySelectorAll('.dg-multi-gallery-card').forEach(el => el.classList.toggle('active', el.dataset.idx == s.activeIdx));
+    }
+    dgSyncMultiGalleryTab();
+    dgSyncBarRadiusUI();
+    dgRenderPalette();
+    dgRenderRows();
+    dgRenderTextOverlay();
+    // A different tab is a different chart: Undo must not walk back into the other tab's chart.
+    try { dgHistory.reset(); } catch (e) { /* history not ready */ }
+    try { dgSetType(dgState.type); } catch (e) { dgRender(); } // highlights the chart type tile, then draws
+    if (typeof dgFitZoomToHolder === 'function') setTimeout(dgFitZoomToHolder, 0);
+  }
+  return { hasContent, snapshot, restore };
 })();
 
 })();

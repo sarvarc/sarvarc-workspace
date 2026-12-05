@@ -159,7 +159,9 @@ function daPushToDiagrams(triggerEl) {
   // If Diagrams & Graphs already has a real chart loaded (not just the
   // default placeholder), ask before overwriting instead of silently
   // discarding whatever's there.
-  if (typeof dgHasExistingChart === 'function' && dgHasExistingChart()) {
+  // With the table tabs (js/106) every table lands in its own tab, so nothing is overwritten and
+  // there is nothing to ask. The old question only stays as a fallback when the tabs are missing.
+  if (typeof dgTabsLand !== 'function' && typeof dgHasExistingChart === 'function' && dgHasExistingChart()) {
     daPendingDiagramPush = { aoa, name, smart };
     const overlay = document.getElementById('daDiagramConflictOverlay');
     if (overlay) overlay.classList.add('open');

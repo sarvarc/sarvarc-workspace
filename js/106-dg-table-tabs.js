@@ -1,0 +1,276 @@
+/*
+ * Diagrams & Graphs table tabs (js/106).
+ *
+ * One tab per Data Arrangement table. Each tab keeps its own charts, gallery, uploaded table,
+ * column picks and titles. Pushing table B opens (or makes) B's tab and never touches A's tab.
+ *
+ * How it works, in short:
+ *  - js/42 gives us window.dgTabApi: snapshot() / restore(snap) / hasContent().
+ *  - We wrap window.dgOnUploadParsed. Every push from Data Arrangement, Smart Push or Kadessa goes
+ *    through it, so the active table decides which tab the new chart lands in. Files uploaded
+ *    inside Diagrams & Graphs call the inner copy and stay in whatever tab is open.
+ *  - Pushing the same table again replaces that tab's chart. The old one is saved to History first.
+ *  - Tabs are saved in this browser (account scoped by js/03) every few seconds and on leaving.
+ */
+(function () {
+  'use strict';
+
+  var KEY = 'sarvarc' + 'DgTabs_v1';
+  var tabs = [];
+  var activeId = null;
+  var barEl = null;
+  var lastSig = '';
+  var lastHtml = '';
+  var warnedSave = false;
+  var REPUSH_GAP_MS = 4000; // a second push this soon is a refinement (count by another column), not a new chart
+
+  function api() { return window.dgTabApi || null; }
+  function uid() { return 'dgt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function find(id) {
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].id === id) return tabs[i];
+    return null;
+  }
+  function say(msg, kind) { try { if (typeof toast === 'function') toast(msg, kind || 'info'); } catch (e) { /* no toast */ } }
+
+  function chartCount(snap) {
+    if (!snap) return 0;
+    if (snap.multi && snap.multi.length) return snap.multi.length;
+    var st = snap.state || {};
+    if ((st.rows && st.rows.length) || (st.groupedCategories && st.groupedCategories.length)) return 1;
+    return 0;
+  }
+
+  function sourceExists(t) {
+    if (!t.srcId) return true;
+    try {
+      if (typeof daState === 'undefined' || !daState || !Array.isArray(daState.datasets)) return true;
+      return daState.datasets.some(function (d) { return d.id === t.srcId; });
+    } catch (e) { return true; }
+  }
+
+  // ── the bar ────────────────────────────────────────────────────────────────
+  function mount() {
+    if (barEl) return barEl;
+    var modeTabs = document.getElementById('dgModeTabs');
+    if (!modeTabs || !modeTabs.parentNode) return null;
+    barEl = document.createElement('div');
+    barEl.id = 'dgTableTabs';
+    barEl.className = 'dgtt-bar';
+    barEl.style.display = 'none';
+    modeTabs.parentNode.insertBefore(barEl, modeTabs);
+    return barEl;
+  }
+
+  function render() {
+    var bar = mount();
+    if (!bar) return;
+    if (!tabs.length) { bar.style.display = 'none'; lastHtml = ''; return; }
+    var a = api();
+    var html = tabs.map(function (t) {
+      var on = t.id === activeId;
+      var snap = (on && a) ? a.snapshot() : t.snap;
+      var n = chartCount(snap);
+      var gone = sourceExists(t) ? '' : '<span class="dgtt-gone" title="The table this tab came from was deleted. The charts are still here.">source removed</span>';
+      var tip = t.srcId ? ('From table: ' + t.name + '. Double click to rename.') : 'Double click to rename.';
+      return '<div class="dgtt-tab' + (on ? ' active' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '"' +
+        ' title="' + esc(tip) + '" onclick="dgTabsSwitch(\'' + t.id + '\')" ondblclick="dgTabsRename(\'' + t.id + '\')">' +
+        '<span class="dgtt-name">' + esc(t.name) + '</span>' +
+        (n ? '<span class="dgtt-count">' + n + '</span>' : '') + gone +
+        '<button type="button" class="dgtt-x" title="Close this tab" onclick="event.stopPropagation();dgTabsClose(\'' + t.id + '\')">&times;</button>' +
+        '</div>';
+    }).join('') + '<button type="button" class="dgtt-add" title="New blank chart tab" onclick="dgTabsAdd()">+</button>';
+    bar.style.display = 'flex';
+    if (html !== lastHtml) { bar.innerHTML = html; lastHtml = html; }
+  }
+
+  // ── saving ─────────────────────────────────────────────────────────────────
+  function saveActive() {
+    var a = api();
+    var t = activeId ? find(activeId) : null;
+    if (a && t) t.snap = a.snapshot();
+  }
+
+  function persist(force) {
+    if (!tabs.length) {
+      if (force) { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } lastSig = ''; }
+      return;
+    }
+    saveActive();
+    var light = tabs.map(function (t) {
+      var sn = t.snap || {};
+      var up = sn.upload ? (sn.upload.fileName + ':' + (sn.upload.rows ? sn.upload.rows.length : 0)) : null;
+      return [t.id, t.srcId, t.name, Object.assign({}, sn, { upload: up })];
+    });
+    var sig;
+    try { sig = JSON.stringify([activeId, light]); } catch (e) { return; }
+    if (!force && sig === lastSig) return;
+    lastSig = sig;
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        v: 1, activeId: activeId,
+        tabs: tabs.map(function (t) { return { id: t.id, srcId: t.srcId, name: t.name, renamed: !!t.renamed, snap: t.snap }; })
+      }));
+    } catch (e) {
+      if (!warnedSave) { warnedSave = true; say('The chart tabs are too big to keep on this device, so they will reset if you refresh the page.', 'info'); }
+    }
+  }
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { return; }
+    if (!raw) return;
+    try {
+      var d = JSON.parse(raw);
+      if (!d || !Array.isArray(d.tabs) || !d.tabs.length) return;
+      tabs = d.tabs.map(function (t) { return { id: t.id, srcId: t.srcId || null, name: t.name || 'Chart', renamed: !!t.renamed, snap: t.snap || null, landedAt: 0 }; });
+      var cur = find(d.activeId) || tabs[0];
+      activeId = cur.id;
+      var a = api();
+      if (a) a.restore(cur.snap);
+      render();
+    } catch (e) { console.warn('[Diagrams tabs] could not restore tabs', e); }
+  }
+
+  // ── moving between tabs ────────────────────────────────────────────────────
+  function activate(tab, blank) {
+    var a = api();
+    if (!a) return;
+    a.restore(blank ? null : tab.snap);
+    activeId = tab.id;
+    render();
+  }
+
+  function nextName() {
+    var n = 1;
+    tabs.forEach(function (t) { var m = /^Chart (\d+)$/.exec(t.name); if (m) n = Math.max(n, +m[1] + 1); });
+    return 'Chart ' + n;
+  }
+
+  // The first tab ever: if a real chart is already open, keep it as its own tab so nothing is lost.
+  function keepCurrentAsFirstTab() {
+    var a = api();
+    if (tabs.length || !a || !a.hasContent()) return;
+    var t = { id: uid(), srcId: null, name: 'Chart 1', renamed: false, snap: a.snapshot(), landedAt: 0 };
+    tabs.push(t);
+    activeId = t.id;
+  }
+
+  function land(src) {
+    var a = api();
+    if (!a || !src || !src.id) return;
+    keepCurrentAsFirstTab();
+    saveActive();
+    var tab = null;
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].srcId === src.id) { tab = tabs[i]; break; }
+    if (tab) {
+      if (tab.id !== activeId) activate(tab, false);
+      // Same table pushed again: this tab's chart is replaced. Keep the old one in History first.
+      if (a.hasContent() && Date.now() - (tab.landedAt || 0) > REPUSH_GAP_MS && typeof dgSaveCurrentToHistory === 'function') {
+        try { dgSaveCurrentToHistory(); } catch (e) { /* history is a bonus */ }
+      }
+      if (!tab.renamed && src.name) tab.name = src.name;
+    } else {
+      tab = { id: uid(), srcId: src.id, name: src.name || 'Table', renamed: false, snap: null, landedAt: 0 };
+      tabs.push(tab);
+      activate(tab, true);
+    }
+    tab.landedAt = Date.now();
+    render();
+    persist(true);
+  }
+
+  function switchTo(id) {
+    if (id === activeId) return;
+    var t = find(id);
+    if (!t) return;
+    saveActive();
+    activate(t, false);
+    persist(true);
+  }
+
+  function add() {
+    keepCurrentAsFirstTab();
+    saveActive();
+    var t = { id: uid(), srcId: null, name: nextName(), renamed: false, snap: null, landedAt: 0 };
+    tabs.push(t);
+    activate(t, true);
+    persist(true);
+  }
+
+  function close(id) {
+    var t = find(id);
+    if (!t) return;
+    var n = chartCount(id === activeId && api() ? api().snapshot() : t.snap);
+    if (n && !confirm('Close "' + t.name + '"? Its ' + n + (n === 1 ? ' chart is' : ' charts are') + ' removed from this tab. The table in Data Arrangement is not touched.')) return;
+    var i = tabs.indexOf(t);
+    tabs.splice(i, 1);
+    if (id === activeId) {
+      var next = tabs[i] || tabs[i - 1] || null;
+      if (next) { activate(next, false); }
+      else {
+        activeId = null;
+        var a = api();
+        if (a) a.restore(null);
+        render();
+      }
+    } else {
+      render();
+    }
+    persist(true);
+  }
+
+  function rename(id) {
+    var t = find(id);
+    if (!t) return;
+    var v = prompt('Name this tab', t.name);
+    if (v == null) return;
+    v = String(v).trim();
+    if (!v) return;
+    t.name = v.slice(0, 40);
+    t.renamed = true;
+    render();
+    persist(true);
+  }
+
+  // ── hook into every push ───────────────────────────────────────────────────
+  var inner = window.dgOnUploadParsed;
+  if (typeof inner === 'function' && !inner.__dgTabs) {
+    var wrapped = function (aoa, fileName) {
+      try {
+        var ds = (typeof daGetActive === 'function') ? daGetActive() : null;
+        if (ds && ds.id) land({ id: ds.id, name: ds.name || fileName });
+      } catch (e) { console.warn('[Diagrams tabs] could not choose a tab', e); }
+      return inner.apply(this, arguments);
+    };
+    wrapped.__dgTabs = true;
+    window.dgOnUploadParsed = wrapped;
+  }
+
+  window.dgTabsLand = function (tableId, tableName) { land({ id: tableId, name: tableName }); };
+  window.dgTabsSwitch = switchTo;
+  window.dgTabsAdd = add;
+  window.dgTabsClose = close;
+  window.dgTabsRename = rename;
+  window.dgTabsInfo = function () {
+    return { activeId: activeId, tabs: tabs.map(function (t) { return { id: t.id, srcId: t.srcId, name: t.name, charts: chartCount(t.id === activeId && api() ? api().snapshot() : t.snap) }; }) };
+  };
+
+  // keep the saved copy fresh, and flush when the page is left
+  setInterval(function () {
+    if (!tabs.length) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    persist(false);
+    render();
+  }, 3000);
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', function () { persist(true); });
+    window.addEventListener('beforeunload', function () { persist(true); });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') persist(true); });
+  }
+  setTimeout(load, 700); // after the chart module has finished its own start-up restore
+})();
