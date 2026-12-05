@@ -81,7 +81,8 @@
         (n ? '<span class="dgtt-count">' + n + '</span>' : '') + gone +
         '<button type="button" class="dgtt-x" title="Close this tab" onclick="event.stopPropagation();dgTabsClose(\'' + t.id + '\')">&times;</button>' +
         '</div>';
-    }).join('') + '<button type="button" class="dgtt-add" title="New blank chart tab" onclick="dgTabsAdd()">+</button>';
+    }).join('') + '<button type="button" class="dgtt-add" title="New blank chart tab" onclick="dgTabsAdd()">+</button>' +
+      '<button type="button" class="dgtt-push" title="Send the charts from all tabs, or just the tabs you pick, to the Workspace" onclick="dgTabsPushOpen()">Push tabs to Workspace</button>';
     bar.style.display = 'flex';
     if (html !== lastHtml) { bar.innerHTML = html; lastHtml = html; }
   }
@@ -234,6 +235,119 @@
     render();
     persist(true);
   }
+
+  // ── push tabs to the Workspace (all at once, or pick which tabs) ───────────
+  var pickEl = null;
+  var pickSel = {};
+  var pickMode = 'new';
+
+  function tabSpecs(t) {
+    var a = api();
+    if (!a || typeof a.specsOf !== 'function') return [];
+    var snap = (t.id === activeId) ? a.snapshot() : t.snap;
+    return a.specsOf(snap, t.name);
+  }
+
+  function onPickKey(e) { if (e && e.key === 'Escape') closePick(); }
+  function closePick() {
+    if (pickEl && pickEl.parentNode) pickEl.parentNode.removeChild(pickEl);
+    pickEl = null;
+    if (typeof document.removeEventListener === 'function') document.removeEventListener('keydown', onPickKey);
+  }
+
+  function pickTotals() {
+    var tabsOn = 0, charts = 0;
+    tabs.forEach(function (t) {
+      if (!pickSel[t.id]) return;
+      var n = tabSpecs(t).length;
+      if (n) { tabsOn++; charts += n; }
+    });
+    return { tabs: tabsOn, charts: charts };
+  }
+
+  function drawPick() {
+    if (!pickEl) return;
+    var rows = tabs.map(function (t) {
+      var n = tabSpecs(t).length;
+      var on = !!pickSel[t.id] && n > 0;
+      return '<label class="dgtp-row' + (n ? '' : ' dgtp-empty') + '">' +
+        '<input type="checkbox" data-tab="' + t.id + '"' + (on ? ' checked' : '') + (n ? '' : ' disabled') + '>' +
+        '<span class="dgtp-name">' + esc(t.name) + '</span>' +
+        '<span class="dgtp-n">' + (n ? (n + (n === 1 ? ' chart' : ' charts')) : 'no chart yet') + '</span></label>';
+    }).join('');
+    var tot = pickTotals();
+    var sum = tot.charts ? (tot.tabs + (tot.tabs === 1 ? ' tab' : ' tabs') + ', ' + tot.charts + (tot.charts === 1 ? ' chart' : ' charts') + ' selected') : 'Pick at least one tab';
+    pickEl.querySelector('.dgtp-list').innerHTML = rows;
+    pickEl.querySelector('.dgtp-sum').textContent = sum;
+    pickEl.querySelector('.dgtp-go').disabled = !tot.charts;
+    pickEl.querySelectorAll('.dgtp-mode').forEach(function (r) { r.checked = (r.value === pickMode); });
+  }
+
+  function openPick() {
+    if (!tabs.length) { say('Push a table to Diagrams first, then you can send its tab to the Workspace.', 'info'); return; }
+    if (typeof window.dgPushAllMultiCharts !== 'function') { say('The Workspace push is not ready yet. Try again in a moment.', 'error'); return; }
+    closePick();
+    pickSel = {};
+    tabs.forEach(function (t) { if (tabSpecs(t).length) pickSel[t.id] = true; });
+    pickMode = 'new';
+    pickEl = document.createElement('div');
+    pickEl.className = 'dg-push-choice-overlay open dgtp-overlay';
+    pickEl.innerHTML =
+      '<div class="dg-push-choice-modal dgtp-modal">' +
+        '<div class="dg-push-choice-head"><h3>Push tabs to Workspace</h3>' +
+        '<p>Tick the tabs you want. Every chart in a ticked tab goes across, each with its own data table.</p></div>' +
+        '<div class="dgtp-body">' +
+          '<div class="dgtp-quick"><button type="button" class="dgtp-link" data-act="all">Select all</button>' +
+          '<button type="button" class="dgtp-link" data-act="none">Select none</button></div>' +
+          '<div class="dgtp-list"></div>' +
+          '<div class="dgtp-modes">' +
+            '<label><input type="radio" name="dgtpMode" class="dgtp-mode" value="new"> <b>New page for every chart</b></label>' +
+            '<label><input type="radio" name="dgtpMode" class="dgtp-mode" value="live"> <b>Tile them on the open Workspace page</b></label>' +
+          '</div>' +
+          '<div class="dgtp-sum"></div>' +
+        '</div>' +
+        '<div class="dg-push-choice-footer" style="gap:10px">' +
+          '<button type="button" class="btn-secondary dgtp-cancel" style="padding:8px 18px;font-size:12px">Cancel</button>' +
+          '<button type="button" class="btn-primary dgtp-go" style="padding:8px 18px;font-size:12px">Push to Workspace</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(pickEl);
+    pickEl.addEventListener('mousedown', function (e) { if (e.target === pickEl) closePick(); });
+    pickEl.addEventListener('change', function (e) {
+      var el = e.target;
+      if (el.getAttribute && el.getAttribute('data-tab')) pickSel[el.getAttribute('data-tab')] = el.checked;
+      else if (el.classList && el.classList.contains('dgtp-mode')) pickMode = el.value;
+      drawPick();
+    });
+    pickEl.addEventListener('click', function (e) {
+      var el = e.target;
+      var act = el.getAttribute && el.getAttribute('data-act');
+      if (act === 'all') { tabs.forEach(function (t) { pickSel[t.id] = tabSpecs(t).length > 0; }); drawPick(); }
+      else if (act === 'none') { pickSel = {}; drawPick(); }
+      else if (el.classList && el.classList.contains('dgtp-cancel')) closePick();
+      else if (el.classList && el.classList.contains('dgtp-go')) doPush();
+    });
+    document.addEventListener('keydown', onPickKey);
+    drawPick();
+  }
+
+  function doPush() {
+    var specs = [];
+    tabs.forEach(function (t) { if (pickSel[t.id]) specs = specs.concat(tabSpecs(t)); });
+    if (!specs.length) { say('Pick at least one tab with a chart in it.', 'info'); return; }
+    var mode = pickMode;
+    closePick();
+    persist(true);
+    window.dgPushAllMultiCharts(mode, specs);
+  }
+
+  // Which chart specs would a selection push? (ids empty = every tab). Used by the tests.
+  window.dgTabsPushSpecs = function (ids) {
+    var out = [];
+    tabs.forEach(function (t) { if (!ids || ids.indexOf(t.id) !== -1) out = out.concat(tabSpecs(t)); });
+    return out;
+  };
+  window.dgTabsPushOpen = openPick;
 
   // ── hook into every push ───────────────────────────────────────────────────
   var inner = window.dgOnUploadParsed;

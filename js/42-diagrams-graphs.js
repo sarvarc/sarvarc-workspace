@@ -4453,12 +4453,16 @@ function dgBakePlacedImage(pg, dataUrl, x, y, w, h, kind) {
 // Pushes every chart in the gallery to the Workspace, either as its own new page per chart,
 // or all tiled onto the page currently open there — the same two destinations the single-chart
 // "Push Chart to Workspace" choice offers, just applied to the whole batch at once.
-async function dgPushAllMultiCharts(mode) {
-  if (!dgMultiCharts.length) return;
+async function dgPushAllMultiCharts(mode, specsOverride) {
+  // specsOverride (js/106 tab picker): push these specs instead of the open gallery.
+  const specList = (Array.isArray(specsOverride) && specsOverride.length) ? specsOverride : dgMultiCharts;
+  if (!specList.length) return;
   if (typeof pdfed === 'undefined' || typeof navigate !== 'function') { toast('Workspace editor is unavailable right now', 'error'); return; }
 
   const noWorkspaceYet = !pdfed.pages || pdfed.pages.length === 0;
+  let placeholderPage = false; // the blank page made only so the Workspace has something open
   if (noWorkspaceYet) {
+    placeholderPage = true;
     const { w: eW, h: eH } = dgPageRawSize(null);
     const bg = document.createElement('canvas');
     bg.width = eW; bg.height = eH;
@@ -4485,7 +4489,7 @@ async function dgPushAllMultiCharts(mode) {
     if (mode === 'new') {
       // One brand-new page per chart, each sized to fill most of its page.
       let firstNewIdx = -1;
-      dgMultiCharts.forEach(spec => {
+      specList.forEach(spec => {
         const { w: eW, h: eH } = dgPageRawSize(null);
         const canvas = dgRenderSpecChartOnlyCanvas(spec);
         const dataUrl = canvas.toDataURL('image/png');
@@ -4529,26 +4533,32 @@ async function dgPushAllMultiCharts(mode) {
         if (firstNewIdx === -1) firstNewIdx = pdfed.pages.length - 1;
         if (state && state.stats) state.stats.pages++;
       });
+      // Each chart already has its own page, so the empty starter page is not wanted.
+      if (placeholderPage && pdfed.pages.length > 1) {
+        pdfed.pages.splice(0, 1);
+        firstNewIdx = Math.max(0, firstNewIdx - 1);
+        if (state && state.stats) state.stats.pages--;
+      }
       if (typeof updateStats === 'function') updateStats();
       navigate('pdfeditor');
       if (typeof pdfedBuildStrip === 'function') await pdfedBuildStrip();
       if (typeof pdfedGoto === 'function') await pdfedGoto(firstNewIdx);
       setTimeout(() => { if (typeof pdfedZoomFit === 'function') pdfedZoomFit(); }, 120);
-      toast(`Added ${dgMultiCharts.length} charts (each with its own data table) as new Workspace pages`, 'success');
+      toast(`Added ${specList.length} charts (each with its own data table) as new Workspace pages`, 'success');
     } else {
       // All charts tiled onto the page currently open, sized to fit without overlapping.
       let idx = pdfed.active;
       if (typeof idx !== 'number' || idx < 0 || idx >= pdfed.pages.length) idx = 0;
       const pg = pdfed.pages[idx];
       const { w: pageW, h: pageH } = dgPageRawSize(pg);
-      const n = dgMultiCharts.length;
+      const n = specList.length;
       const cols = n <= 1 ? 1 : 2;
       const rows = Math.ceil(n / cols);
       const margin = Math.round(pageW * 0.04);
       const cellW = (pageW - margin * (cols + 1)) / cols;
       const cellH = (pageH - margin * (rows + 1)) / rows;
       if (!pg.placedTables) pg.placedTables = [];
-      dgMultiCharts.forEach((spec, i) => {
+      specList.forEach((spec, i) => {
         const canvas = dgRenderSpecChartOnlyCanvas(spec);
         const dataUrl = canvas.toDataURL('image/png');
         const aspect = canvas.height / canvas.width;
@@ -4591,7 +4601,7 @@ async function dgPushAllMultiCharts(mode) {
       pdfedRenderPlacedTexts(idx);
       if (typeof pdfedRenderPlacedTables === 'function') pdfedRenderPlacedTables(idx);
       setTimeout(() => { if (typeof pdfedZoomFit === 'function') pdfedZoomFit(); }, 120);
-      toast(`Added ${dgMultiCharts.length} charts (with their data tables) to the live Workspace page`, 'success');
+      toast(`Added ${specList.length} charts (with their data tables) to the live Workspace page`, 'success');
     }
   } catch (err) {
     console.error(err);
@@ -10491,7 +10501,28 @@ window.dgTabApi = (function () {
     try { dgSetType(dgState.type); } catch (e) { dgRender(); } // highlights the chart type tile, then draws
     if (typeof dgFitZoomToHolder === 'function') setTimeout(dgFitZoomToHolder, 0);
   }
-  return { hasContent, snapshot, restore };
+  // Turns a saved tab into plain chart specs, the same shape the gallery push already uses.
+  // Gallery charts come back as they are. A tab with one chart on the canvas gives one spec.
+  function specsOf(snap, tabName) {
+    if (!snap) return [];
+    if (snap.multi && snap.multi.length) return clone(snap.multi);
+    const st = snap.state || {};
+    const t = String(snap.title || '').trim();
+    const title = (t && t !== 'Chart Title') ? t : (tabName || 'Chart');
+    const fmt = (snap.fmt === 'currency' || snap.fmt === 'percent') ? snap.fmt : null;
+    // The push drawing code has no 3D chart painter, so a 3D tab goes across as its flat version.
+    let type = st.type || 'bar';
+    if (/^3d-/.test(type)) type = (type === '3d-grouped-bar') ? 'grouped' : 'bar';
+    const grouped = type === 'grouped' || type === 'hstacked' || type === 'tornado';
+    if (grouped && st.groupedCategories && st.groupedCategories.length && st.groupedSeries && st.groupedSeries.length) {
+      return [{ title, type, categories: clone(st.groupedCategories), series: clone(st.groupedSeries), format: fmt, formatSymbol: fmt ? (st.currencySymbol || '$') : null }];
+    }
+    if (st.rows && st.rows.length) {
+      return [{ title, type, rows: clone(st.rows), format: fmt, formatSymbol: fmt ? (st.currencySymbol || '$') : null }];
+    }
+    return [];
+  }
+  return { hasContent, snapshot, restore, specsOf };
 })();
 
 })();
