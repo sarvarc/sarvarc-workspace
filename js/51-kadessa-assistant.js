@@ -144,6 +144,8 @@
   //   dg_set_type {chartType}                dg_set_palette {scheme}
   //   dg_add_row {}                          dg_set_x_axis {colIdx}
   //   dg_set_y_axis {colIdx}
+  //   dg_push_tabs {which: 'all'|'open'|'pick', tabs?: [names or numbers], placement?: 'new_pages'|'one_page'} -- sends chart
+  //     tabs to the Workspace (js/106 window.dgTabsKadessa does the work). pipeline_diagram_to_pdf is the same for the open chart.
   //   dg_configure_chart {xColIdx?, yColIdx?, chartType?} -- combined
   //     one-shot version of the three dg_set_* calls above. Prefer this
   //     whenever a request implies setting more than one of x/y/type at
@@ -2389,6 +2391,24 @@
     return { say: 'Here is what the ' + all.length + ' rows say' + (keep ? ' (filtered rows only)' : '') + ':\n\n' + parts.join('\n\n') };
   }
 
+  // Push charts to the Workspace (PDF Editor). One, some or all Diagrams & Graphs tabs, exactly as asked.
+  // The tab logic and the page placement live in js/106 (window.dgTabsKadessa). A flowchart or a map is not a
+  // tab chart, so when one of those is what is open it goes across as a picture the same way the Push button does.
+  async function kdgPushTabs(p){
+    p = p || {};
+    var picks = Array.isArray(p.tabs) ? p.tabs : [];
+    var which = p.which || (picks.length ? 'pick' : 'open');
+    var mode = (typeof dgActiveMode !== 'undefined') ? dgActiveMode : 'chart';
+    var inDiagrams = false;
+    try { inDiagrams = (typeof unifiedActiveSection === 'function' && unifiedActiveSection() === 'diagrams'); } catch (e) {}
+    if (which === 'open' && inDiagrams && (mode === 'flow' || mode === 'map')){
+      await dgInsertIntoWorkspace(p.placement === 'one_page' ? 'live' : 'new');
+      return null;
+    }
+    if (!window.dgTabsKadessa) throw new Error('the chart tabs are not ready yet');
+    return await window.dgTabsKadessa.push({ which: which, tabs: picks, placement: p.placement });
+  }
+
   // What Kadessa can see about the Diagrams & Graphs panel, so she can describe, critique and edit it.
   function kdgSnapshot(){
     var val = function(id){ var e = document.getElementById(id); return e ? e.value : ''; };
@@ -2496,6 +2516,9 @@
       c.daSummaries = true; // tells the Worker this client can add summary columns (da_add_summary)
       c.daTableNotes = true; // tells the Worker this client can remember what the person says about each table (da_remember_tables)
       c.workstyle = true; // tells the Worker this client can save work styles (workstyle_save, workstyle_list)
+      c.dgTabsPush = true; // tells the Worker this client can push chart tabs to the Workspace (dg_push_tabs)
+      // Every chart tab, from any panel: its number, name, whether it is open and what charts it holds.
+      try { if (window.dgTabsKadessa){ var ovt = window.dgTabsKadessa.overview(); if (ovt && ovt.count) c.dgTabs = ovt; } } catch (e) { console.warn('[Kadessa] chart tabs overview failed', e); }
       try { var dsT = (typeof daGetActive === 'function') ? daGetActive() : null; if (dsT && dsT.headers && dsT.headers.length) c.openTable = { name: dsT.name, rowCount: (dsT.rows || []).length, columns: kadessaProfileColumns(dsT).slice(0, 30) }; } catch (e) {}
       // Every tab, not just the open one: what each table is, which columns share values, which tables read from
       // which, and what the person already told her (js/76-da-table-relations.js). Only while in Data Arrangement.
@@ -3103,6 +3126,15 @@
     dg_chart_from_table: { risk: 'safe', run: function(p){ return kdgChartFromTable(p); }, label: function(p){ return 'Chart ' + (p.y_columns || []).join(', ') + ' by ' + p.x_column + '.'; } },
     da_analyze:        { risk: 'safe', run: function(p){ return kdaAnalyze(p); }, label: function(){ return 'Analyse the table.'; } },
     dg_export:         { risk: 'safe', run: function(p){ kdgEnsureSection(); dgExportChart(p.format === 'jpeg' ? 'jpeg' : 'png'); }, label: function(p){ return 'Download the chart as ' + String(p.format || 'png').toUpperCase() + '.'; } },
+    // Push chart tabs to the Workspace: one, some or all, with Kadessa choosing new pages or one shared page.
+    dg_push_tabs:      { risk: 'safe', run: function(p){ return kdgPushTabs(p); }, label: function(p){
+      p = p || {};
+      if (p.which === 'all') return 'Push every chart tab to the Workspace.';
+      if (Array.isArray(p.tabs) && p.tabs.length) return 'Push ' + p.tabs.slice(0, 4).join(', ') + ' to the Workspace.';
+      return 'Push the open chart to the Workspace.';
+    } },
+    // The Worker has always offered this tool name. It now does the same job as dg_push_tabs for the open chart.
+    pipeline_diagram_to_pdf: { risk: 'safe', run: function(p){ return kdgPushTabs({ which: 'open', placement: (p && p.mode === 'live') ? 'one_page' : 'new_pages' }); }, label: function(){ return 'Push the open chart to the Workspace.'; } },
 
     // Previously there was NO way for Kadessa to start a brand-new form at
     // all -- mf_add_field/_update_title/etc. all silently no-op via
@@ -4518,7 +4550,7 @@
 
     // ----- Diagrams & Graphs, Make Forms -----
     if (/^dg_/.test(t)){
-      if (t === 'dg_export') return null;
+      if (t === 'dg_export' || t === 'dg_push_tabs') return null; // the push moves to the editor itself
       const holder = function(){ const h = document.getElementById('dgCanvasHolder'); return h && h.offsetWidth > 0 ? [h] : []; };
       const builds = /^dg_(build_chart|build_diagram|build_map|chart_from_table|load_template|flow_template|set_mode)$/.test(t);
       return builds ? { sweep: true, after: holder } : { pre: holder, after: holder };
@@ -4667,7 +4699,7 @@
   // Analysing, summarising, comparing and "what should I look at" are answered in chat.
   function kadessa_vizWithoutAsk(action, userText){
     if (!action || !action.type) return null;
-    var isViz = /^dg_/.test(action.type) ||
+    var isViz = (/^dg_/.test(action.type) && action.type !== 'dg_push_tabs') || // pushing charts that already exist is not building one
       (action.type === 'navigate_to_panel' && action.params && action.params.panel === 'Diagrams & Graphs');
     if (!isViz) return null;
     try{ if (typeof unifiedActiveSection === 'function' && unifiedActiveSection() === 'diagrams') return null; }catch(e){}

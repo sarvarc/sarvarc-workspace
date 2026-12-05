@@ -349,6 +349,101 @@
   };
   window.dgTabsPushOpen = openPick;
 
+  // ── Kadessa's hands (js/51 calls these) ────────────────────────────────────
+  // overview(): what she can see about the tabs. push(): send exactly the tabs asked for.
+  // Nothing here runs by itself and nothing is pushed that was not named.
+  var KADESSA_TILE_MAX = 4; // more charts than this do not fit one page, so they get a page each
+
+  function resolveTab(ref) {
+    var s = String(ref == null ? '' : ref).trim().toLowerCase();
+    if (!s) return null;
+    var i;
+    for (i = 0; i < tabs.length; i++) if (String(tabs[i].name).trim().toLowerCase() === s) return tabs[i];
+    if (/^\d+$/.test(s)) return tabs[parseInt(s, 10) - 1] || null;
+    for (i = 0; i < tabs.length; i++) {
+      var nm = String(tabs[i].name).trim().toLowerCase();
+      if (nm.indexOf(s) !== -1 || (s.indexOf(nm) !== -1 && nm.length > 2)) return tabs[i];
+    }
+    return null;
+  }
+
+  function tabListText() {
+    return tabs.map(function (t, i) { return (i + 1) + ' ' + t.name; }).join(', ');
+  }
+
+  window.dgTabsKadessa = {
+    overview: function () {
+      var list = tabs.slice(0, 12).map(function (t, i) {
+        var sp = tabSpecs(t);
+        return {
+          n: i + 1, name: t.name, open: t.id === activeId, charts: sp.length,
+          chartList: sp.slice(0, 6).map(function (c) { return { title: String(c.title || '').slice(0, 60), type: c.type }; })
+        };
+      });
+      return { count: tabs.length, tabs: list };
+    },
+
+    // p: { which: 'all' | 'open' | 'pick', tabs: [names or 1-based numbers], placement: 'new_pages' | 'one_page' }
+    push: async function (p) {
+      p = p || {};
+      var a = api();
+      if (!a) throw new Error('the chart tabs are not ready yet');
+      if (typeof window.dgPushAllMultiCharts !== 'function') throw new Error('the Workspace push is not ready yet');
+      var picks = Array.isArray(p.tabs) ? p.tabs : [];
+      var which = p.which || (picks.length ? 'pick' : 'open');
+      var chosen = [], empty = [];
+
+      if (!tabs.length) {
+        // No tabs yet: the chart on the canvas is the only thing there is to push.
+        var one = a.specsOf(a.snapshot(), 'Chart');
+        if (one.length) chosen.push({ name: 'Chart', specs: one });
+      } else if (which === 'all') {
+        tabs.forEach(function (t) {
+          var sp = tabSpecs(t);
+          if (sp.length) chosen.push({ name: t.name, specs: sp, idx: tabs.indexOf(t) }); else empty.push(t.name);
+        });
+      } else if (which === 'open') {
+        var ot = find(activeId) || tabs[0];
+        var osp = tabSpecs(ot);
+        if (osp.length) chosen.push({ name: ot.name, specs: osp, idx: tabs.indexOf(ot) }); else empty.push(ot.name);
+      } else {
+        if (!picks.length) throw new Error('say which tabs to push. The tabs are: ' + tabListText());
+        var seen = {}, bad = [];
+        picks.forEach(function (ref) {
+          var t = resolveTab(ref);
+          if (!t) { bad.push(String(ref)); return; }
+          if (seen[t.id]) return;
+          seen[t.id] = t;
+        });
+        if (bad.length) throw new Error('I could not find ' + (bad.length === 1 ? 'a tab called ' : 'tabs called ') + bad.join(', ') + '. The tabs are: ' + tabListText());
+        Object.keys(seen).map(function (k) { return seen[k]; })
+          .sort(function (x, y) { return tabs.indexOf(x) - tabs.indexOf(y); })
+          .forEach(function (t) {
+            var sp = tabSpecs(t);
+            if (sp.length) chosen.push({ name: t.name, specs: sp, idx: tabs.indexOf(t) }); else empty.push(t.name);
+          });
+      }
+
+      if (!chosen.length) {
+        throw new Error(empty.length ? ('there is no chart in ' + empty.join(', ') + ' yet') : 'there is no chart to push yet');
+      }
+
+      var specs = [];
+      chosen.forEach(function (c) { specs = specs.concat(c.specs); });
+      var notes = [];
+      var mode = p.placement === 'one_page' ? 'live' : 'new';
+      if (mode === 'live' && specs.length > KADESSA_TILE_MAX) {
+        mode = 'new';
+        notes.push(specs.length + ' charts do not fit one page, so each one got its own page.');
+      }
+      if (empty.length) notes.push('Skipped ' + empty.join(', ') + ' because ' + (empty.length === 1 ? 'it has' : 'they have') + ' no chart yet.');
+
+      persist(true);
+      await window.dgPushAllMultiCharts(mode, specs);
+      return notes.length ? { say: notes.join(' ') } : null;
+    }
+  };
+
   // ── hook into every push ───────────────────────────────────────────────────
   var inner = window.dgOnUploadParsed;
   if (typeof inner === 'function' && !inner.__dgTabs) {
