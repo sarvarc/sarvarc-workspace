@@ -35,7 +35,8 @@ var MF_TEMPLATES = [
   {"id":"arcade","name":"Arcade","c1":"#070314","c2":"#1d0b45","fx":"pixels","tr":"slide","k1":"rgba(255,46,147,.28)","k2":"rgba(34,230,255,.20)","bl":"none","bs":1,"b1":"#ff2e93","b2":"#22e6ff","b3":"#ffe600","sk":"d","fixed":1,"fn":"Pixelify+Sans:wght@500;700"},
   {"id":"chalk","name":"Chalkboard","c1":"#0f2e28","c2":"#1d4c3e","fx":"chalk","tr":"fade","k1":"rgba(255,255,255,.07)","k2":"rgba(247,224,122,.12)","bl":"none","bs":1,"b1":"#f7e07a","b2":"#ffb4c6","b3":"#9fd8ff","sk":"d","fixed":1,"fn":"Caveat+Brush&family=Patrick+Hand"},
   {"id":"popquiz","name":"Pop Quiz","c1":"#fff3d1","c2":"#ffe2a3","fx":"paper","tr":"up","k1":"rgba(255,150,100,.26)","k2":"rgba(255,255,255,.6)","bl":"none","bs":1,"b1":"#ff4d3d","b2":"#3a5bff","b3":"#ffe14d","sk":"l","fixed":1,"fn":"Fraunces:wght@700;900"},
-  {"id":"comic","name":"Comic Pop","c1":"#ffd60a","c2":"#ffbe0b","fx":"halftone","tr":"pop","k1":"rgba(255,59,48,.25)","k2":"rgba(26,107,255,.22)","bl":"none","bs":1,"b1":"#ff3b30","b2":"#1a6bff","b3":"#ffffff","sk":"l","fixed":1,"fn":"Bangers"}
+  {"id":"comic","name":"Comic Pop","c1":"#ffd60a","c2":"#ffbe0b","fx":"halftone","tr":"pop","k1":"rgba(255,59,48,.25)","k2":"rgba(26,107,255,.22)","bl":"none","bs":1,"b1":"#ff3b30","b2":"#1a6bff","b3":"#ffffff","sk":"l","fixed":1,"fn":"Bangers"},
+{"id":"cinema","name":"Cinematic","c1":"#070a1a","c2":"#1d2766","fx":"fold","tr":"assemble","k1":"rgba(124,140,255,.22)","k2":"rgba(53,224,194,.16)","bl":"none","bs":1,"b1":"#7c8cff","b2":"#35e0c2","b3":"#ff7ad9"}
 ];
 
 function mfTplGet(id) { return MF_TEMPLATES.find(function (t) { return t.id === id; }) || null; }
