@@ -107,6 +107,27 @@ function mfGdTplApply(ov, f) {
   ov.style.setProperty('--b1', t.b1); ov.style.setProperty('--b2', t.b2); ov.style.setProperty('--b3', t.b3); ov.style.setProperty('--bs', t.bs);
   ov.style.setProperty('--gd1', t.c1); ov.style.setProperty('--gd2', t.c2);
   ov.style.setProperty('--fx1', t.k1); ov.style.setProperty('--fx2', t.k2);
+  mfGdFoldSync(ov);
+}
+
+// Cinematic (fx = fold): the same unfolding 3D boxes the published form shows, so Live Preview matches.
+// Built once and kept (so the loop does not restart on every question); removed for any other look.
+function mfGdFoldSync(ov) {
+  var has = ov.querySelector(':scope > .gd-fold');
+  if (ov.getAttribute('data-fx') !== 'fold') { if (has) has.remove(); return; }
+  if (has) return;
+  var P = ['var(--b1)', 'var(--b2)', 'var(--b3)', 'color-mix(in srgb,var(--b1) 55%,#fff)', 'color-mix(in srgb,var(--b2) 70%,#000)', 'color-mix(in srgb,var(--b3) 55%,#fff)', 'color-mix(in srgb,var(--b1) 70%,#000)'];
+  var L = [
+    [9, 16, 6.5, 58, -24, 0, 0, .1, 0, 0.8], [88, 17, 7.5, 62, 28, 40, 1, .3, 0, 0.8], [15, 72, 8, 55, 18, 0, 2, .5, 0, 0.76], [85, 76, 6, 60, -35, 20, 3, .2, 0, 0.8], [50, 7, 4.5, 64, 10, -60, 4, .7, 2, 0.64], [46, 90, 5, 58, -12, -50, 5, .4, 2, 0.64], [4, 46, 5, 60, 40, -90, 6, .6, 3, 0.52], [95, 47, 5.5, 56, -22, -80, 0, .9, 3, 0.52]
+  ];
+  var html = L.map(function (b) {
+    return '<div class="gdf-w" style="left:' + b[0] + '%;top:' + b[1] + '%;--s:' + (b[2] * 1.45).toFixed(2) + 'cqmin;--rx:' + b[3] + 'deg;--rz:' + b[4] + 'deg;--z:' + b[5] + 'px;--c:' + P[b[6]] + ';--d:' + b[7] + ';' + (b[8] ? 'filter:blur(' + b[8] + 'px);' : '') + 'opacity:' + b[9] + '">' +
+      '<div class="gdb gdf-b"><div class="gdf-f gdf-base"><div class="gdf-f gdf-n"><div class="gdf-f gdf-lid"></div></div>' +
+      '<div class="gdf-f gdf-e"></div><div class="gdf-f gdf-s"></div><div class="gdf-f gdf-wl"></div></div></div></div>';
+  }).join('');
+  var w = document.createElement('div'); w.className = 'gd-fold'; w.setAttribute('aria-hidden', 'true'); w.innerHTML = html;
+  var blobs = ov.querySelector(':scope > .gdx-blobs');
+  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
 }
 
 var MF_TPL_FX_LABEL = { aurora: 'Aurora glow', glass: 'Glass wall', stars: 'Twinkling stars', bubbles: 'Rising bubbles', snow: 'Falling snow', rain: 'Rain', grid: 'Moving grid', dots: 'Dot sheet', beams: 'Light beams', waves: 'Rolling waves', sweep: 'Light sweep', confetti: 'Confetti', pulse: 'Soft pulse', embers: 'Rising embers', fireflies: 'Fireflies', ripple: 'Ripples', petals: 'Falling petals', diamonds: 'Diamond lattice', stripes: 'Moving stripes', scan: 'Scan lines', bokeh: 'Bokeh lights',
