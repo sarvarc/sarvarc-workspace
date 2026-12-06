@@ -95,6 +95,9 @@
   }
 
   function persist(force) {
+    // New Project / loading a session / account switch just rewrote storage and is about to reload.
+    // Writing our in-memory tabs now would bring the old data straight back.
+    if (typeof window !== 'undefined' && window.__sarvarcStorageSwap) return;
     if (!tabs.length) {
       if (force) { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } lastSig = ''; }
       return;
@@ -472,6 +475,7 @@
     window.dgOnUploadParsed = wrapped;
   }
 
+  window.dgTabsFlush = function () { if (tabs.length) persist(true); }; // called before a session is saved or synced
   window.dgTabsLand = function (tableId, tableName) { land({ id: tableId, name: tableName }); };
   window.dgTabsSwitch = switchTo;
   window.dgTabsAdd = add;
