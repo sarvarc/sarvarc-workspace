@@ -144,7 +144,7 @@
   //   dg_set_type {chartType}                dg_set_palette {scheme}
   //   dg_add_row {}                          dg_set_x_axis {colIdx}
   //   dg_set_y_axis {colIdx}
-  //   dg_push_tabs {which: 'all'|'open'|'pick', tabs?: [names or numbers], placement?: 'new_pages'|'one_page'} -- sends chart
+  //   dg_push_tabs {which: 'all'|'open'|'pick', tabs?: [names or numbers], placement?: 'tab_pages'(default)|'new_pages'|'one_page'} -- sends chart
   //     tabs to the Workspace (js/106 window.dgTabsKadessa does the work). pipeline_diagram_to_pdf is the same for the open chart.
   //   dg_configure_chart {xColIdx?, yColIdx?, chartType?} -- combined
   //     one-shot version of the three dg_set_* calls above. Prefer this
@@ -3135,6 +3135,32 @@
     } },
     // The Worker has always offered this tool name. It now does the same job as dg_push_tabs for the open chart.
     pipeline_diagram_to_pdf: { risk: 'safe', run: function(p){ return kdgPushTabs({ which: 'open', placement: (p && p.mode === 'live') ? 'one_page' : 'new_pages' }); }, label: function(){ return 'Push the open chart to the Workspace.'; } },
+
+    // The Worker has always offered these four pipeline tools, but this table had no entry for them,
+    // so every call ended in "I don't recognize that action yet" even though the card said DONE.
+    // Each one reuses the same function as the matching button, nothing new is built here.
+    // Table -> Diagrams & Graphs: same as the Push to Diagrams button (smart push, own tab, only filtered rows).
+    pipeline_da_to_diagram: { risk: 'safe', run: function(){
+      daEnsureVisible();
+      var ds = daGetActive();
+      if (!ds) throw new Error('no table is open');
+      if (typeof daPushToDiagrams !== 'function') throw new Error('Diagrams & Graphs is not ready yet');
+      daPushToDiagrams(null);
+      return null;
+    }, label: function(){ return 'Send the open table to Diagrams & Graphs.'; } },
+    // Table -> PDF Editor: same as the Push to Workflow button. filtered_only sends just the rows the row filter shows.
+    pipeline_da_to_pdf: { risk: 'safe', run: async function(p){
+      p = p || {};
+      daEnsureVisible();
+      if (!daGetActive()) throw new Error('no table is open');
+      await daPushToWorkflow(p.mode === 'live' ? 'live' : 'new', { filteredOnly: !!p.filtered_only });
+      return null;
+    }, label: function(p){ return (p && p.filtered_only ? 'Send the filtered rows' : 'Send the table') + ' to the PDF Editor.'; } },
+    // Written Word/PDF report -> real headings and body text on new pages (helper lives in js/06).
+    pipeline_report_to_pdf: { risk: 'safe', run: function(p){ return kadessaInsertReportFromProse(p || {}); }, label: function(){ return 'Put the written report on new PDF pages.'; } },
+    // Filtered rows as a table first, then the three summaries (helper lives in js/06).
+    pipeline_filtered_report_to_pdf: { risk: 'safe', run: function(p){ return kadessaFilteredReportToPdf(p || {}); }, label: function(){ return 'Build the report from the filtered rows.'; } },
+    // pipeline_form_to_pdf still has no handler: nothing in the app pushes a form to the PDF Editor yet.
 
     // Previously there was NO way for Kadessa to start a brand-new form at
     // all -- mf_add_field/_update_title/etc. all silently no-op via
