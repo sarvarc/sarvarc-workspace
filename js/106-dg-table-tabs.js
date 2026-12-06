@@ -289,7 +289,7 @@
     closePick();
     pickSel = {};
     tabs.forEach(function (t) { if (tabSpecs(t).length) pickSel[t.id] = true; });
-    pickMode = 'new';
+    pickMode = 'tab';
     pickEl = document.createElement('div');
     pickEl.className = 'dg-push-choice-overlay open dgtp-overlay';
     pickEl.innerHTML =
@@ -301,6 +301,7 @@
           '<button type="button" class="dgtp-link" data-act="none">Select none</button></div>' +
           '<div class="dgtp-list"></div>' +
           '<div class="dgtp-modes">' +
+            '<label><input type="radio" name="dgtpMode" class="dgtp-mode" value="tab"> <b>One page for every tab</b> <span class="dgtp-n">(all of a tab\'s charts together)</span></label>' +
             '<label><input type="radio" name="dgtpMode" class="dgtp-mode" value="new"> <b>New page for every chart</b></label>' +
             '<label><input type="radio" name="dgtpMode" class="dgtp-mode" value="live"> <b>Tile them on the open Workspace page</b></label>' +
           '</div>' +
@@ -332,13 +333,19 @@
   }
 
   function doPush() {
-    var specs = [];
-    tabs.forEach(function (t) { if (pickSel[t.id]) specs = specs.concat(tabSpecs(t)); });
+    var specs = [], groups = [];
+    tabs.forEach(function (t) {
+      if (!pickSel[t.id]) return;
+      var sp = tabSpecs(t);
+      if (!sp.length) return;
+      specs = specs.concat(sp);
+      groups.push({ name: t.name, specs: sp });
+    });
     if (!specs.length) { say('Pick at least one tab with a chart in it.', 'info'); return; }
     var mode = pickMode;
     closePick();
     persist(true);
-    window.dgPushAllMultiCharts(mode, specs);
+    window.dgPushAllMultiCharts(mode, specs, groups);
   }
 
   // Which chart specs would a selection push? (ids empty = every tab). Used by the tests.
@@ -383,7 +390,7 @@
       return { count: tabs.length, tabs: list };
     },
 
-    // p: { which: 'all' | 'open' | 'pick', tabs: [names or 1-based numbers], placement: 'new_pages' | 'one_page' }
+    // p: { which: 'all' | 'open' | 'pick', tabs: [names or 1-based numbers], placement: 'tab_pages' (default) | 'new_pages' | 'one_page' }
     push: async function (p) {
       p = p || {};
       var a = api();
@@ -431,7 +438,8 @@
       var specs = [];
       chosen.forEach(function (c) { specs = specs.concat(c.specs); });
       var notes = [];
-      var mode = p.placement === 'one_page' ? 'live' : 'new';
+      // Default: one page per tab (every tab's charts together on its own page).
+      var mode = p.placement === 'one_page' ? 'live' : (p.placement === 'new_pages' ? 'new' : 'tab');
       if (mode === 'live' && specs.length > KADESSA_TILE_MAX) {
         mode = 'new';
         notes.push(specs.length + ' charts do not fit one page, so each one got its own page.');
@@ -439,7 +447,7 @@
       if (empty.length) notes.push('Skipped ' + empty.join(', ') + ' because ' + (empty.length === 1 ? 'it has' : 'they have') + ' no chart yet.');
 
       persist(true);
-      await window.dgPushAllMultiCharts(mode, specs);
+      await window.dgPushAllMultiCharts(mode, specs, chosen.map(function (c) { return { name: c.name, specs: c.specs }; }));
       return notes.length ? { say: notes.join(' ') } : null;
     }
   };
