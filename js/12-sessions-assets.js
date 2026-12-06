@@ -713,6 +713,8 @@ function smAllModuleLsKeys() {
 }
 
 function smCaptureLocalStorage() {
+  // The D&C tabs only write to storage every few seconds: flush them so a save never misses the last edit.
+  try { if (typeof window.dgTabsFlush === 'function') window.dgTabsFlush(); } catch (e) { /* tabs not loaded */ }
   const out = {};
   smAllModuleLsKeys().forEach(function (k) {
     const v = localStorage.getItem(k);
@@ -1353,6 +1355,7 @@ async function smLoadSession(id, moduleKeys, absentModuleKeys) {
     if (map.idb) absentIdbKeys = absentIdbKeys.concat(map.idb);
   });
 
+  window.__sarvarcStorageSwap = true; // the page reloads below; keep exit-time savers from overwriting this session
   lsKeys.forEach(function (k) {
     localStorage.removeItem(k);
     if (rec.snapshot.ls && rec.snapshot.ls[k] !== undefined) localStorage.setItem(k, rec.snapshot.ls[k]);
@@ -1725,7 +1728,14 @@ const SM_MODULE_MANIFEST = [
       const histN = Array.isArray(hist) ? hist.length : 0;
       const cur = smSafeParse(snap.ls && snap.ls['sarvarcDgState_v1']);
       const hasCurrent = !!(cur && Array.isArray(cur.rows) && cur.rows.length);
-      const n = histN + (hasCurrent ? 1 : 0);
+      // Table tabs (js/106) hold their own charts. A session with only tabs must still count as
+      // "has data", otherwise the pill greys out and loading the session would WIPE the tabs.
+      const tabsRaw = smSafeParse(snap.ls && snap.ls['sarvarcDgTabs_v1']);
+      const tabN = (tabsRaw && Array.isArray(tabsRaw.tabs)) ? tabsRaw.tabs.filter(function (t) {
+        const sn = t && t.snap;
+        return !!(sn && ((sn.state && Array.isArray(sn.state.rows) && sn.state.rows.length) || (Array.isArray(sn.multi) && sn.multi.length)));
+      }).length : 0;
+      const n = Math.max(histN + (hasCurrent ? 1 : 0), histN + tabN);
       return { present: n > 0, detail: n > 0 ? (n + (n === 1 ? ' chart' : ' charts')) : 'no data' };
     }
   },
@@ -1767,7 +1777,7 @@ const SM_MODULE_STORAGE = {
   workspace:   { idb: ['workspaceDoc_v1'] },
   dataarrange: { ls:  ['sarvarcDaState_v1'] },
   makeforms:   { ls:  ['sarvarcForms', 'sarvarcSignDocs'], idb: ['sarvarcFormsAttachments', 'sarvarcSignDocFiles'] },
-  diagrams:    { ls:  ['sarvarcDgHistory_v1', 'sarvarcDgState_v1', 'sarvarcDgFlowState_v1'] },
+  diagrams:    { ls:  ['sarvarcDgHistory_v1', 'sarvarcDgState_v1', 'sarvarcDgFlowState_v1', 'sarvarcDgTabs_v1'] },
   extract:     { idb: ['sarvarcExtractState_v1'] },
   redact:      { idb: ['sarvarcRedactState_v1'] },
   // Brand Kit belongs to the SESSION (project), not the account: it is saved in the
@@ -2570,6 +2580,9 @@ window.smSaveWorkflow = smSaveWorkflow;
 // no one — see that function for why). Kept as one implementation so the
 // two never drift on which keys/modules actually count as "current work."
 async function smClearAllModuleStorageSilently() {
+  // Tell modules that save on page exit (D&C tabs) to stand down, or they would write the old data
+  // straight back while the page reloads. Cleared again in smNewProject if the clear fails.
+  window.__sarvarcStorageSwap = true;
   const allModuleKeys = Object.keys(SM_MODULE_STORAGE);
   let lsKeys = [], idbKeys = [];
   allModuleKeys.forEach(function (mk) {
@@ -2622,6 +2635,7 @@ async function smNewProject() {
   } catch (e) {
     console.warn('[New Project] could not clear current work', e);
     if (typeof toast === 'function') toast('Could not start a new project — your browser storage may be unavailable.', 'error');
+    window.__sarvarcStorageSwap = false;
     if (btn) { btn.innerHTML = originalHtml; btn.disabled = false; }
   }
 }
