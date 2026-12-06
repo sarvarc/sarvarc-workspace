@@ -239,7 +239,7 @@
   // ── push tabs to the Workspace (all at once, or pick which tabs) ───────────
   var pickEl = null;
   var pickSel = {};
-  var pickMode = 'new';
+  var pickMode = 'new'; var pickTouched = false;
 
   function tabSpecs(t) {
     var a = api();
@@ -290,6 +290,7 @@
     pickSel = {};
     tabs.forEach(function (t) { if (tabSpecs(t).length) pickSel[t.id] = true; });
     pickMode = 'tab';
+    pickTouched = false;
     pickEl = document.createElement('div');
     pickEl.className = 'dg-push-choice-overlay open dgtp-overlay';
     pickEl.innerHTML =
@@ -317,7 +318,7 @@
     pickEl.addEventListener('change', function (e) {
       var el = e.target;
       if (el.getAttribute && el.getAttribute('data-tab')) pickSel[el.getAttribute('data-tab')] = el.checked;
-      else if (el.classList && el.classList.contains('dgtp-mode')) pickMode = el.value;
+      else if (el.classList && el.classList.contains('dgtp-mode')) { pickMode = el.value; pickTouched = true; }
       drawPick();
     });
     pickEl.addEventListener('click', function (e) {
@@ -343,6 +344,8 @@
     });
     if (!specs.length) { say('Pick at least one tab with a chart in it.', 'info'); return; }
     var mode = pickMode;
+    // One page per tab is for several tabs at once. One ticked tab, left on the default, pushes as it always did.
+    if (mode === 'tab' && groups.length < 2 && !pickTouched) mode = 'new';
     closePick();
     persist(true);
     window.dgPushAllMultiCharts(mode, specs, groups);
@@ -439,7 +442,10 @@
       chosen.forEach(function (c) { specs = specs.concat(c.specs); });
       var notes = [];
       // Default: one page per tab (every tab's charts together on its own page).
-      var mode = p.placement === 'one_page' ? 'live' : (p.placement === 'new_pages' ? 'new' : 'tab');
+      // Several tabs and no placement given: one page per tab. A single tab pushes as it always did.
+      var mode = p.placement === 'one_page' ? 'live'
+        : (p.placement === 'new_pages' ? 'new'
+        : (p.placement === 'tab_pages' || chosen.length > 1 ? 'tab' : 'new'));
       if (mode === 'live' && specs.length > KADESSA_TILE_MAX) {
         mode = 'new';
         notes.push(specs.length + ' charts do not fit one page, so each one got its own page.');
