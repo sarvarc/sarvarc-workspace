@@ -4450,10 +4450,72 @@ function dgBakePlacedImage(pg, dataUrl, x, y, w, h, kind) {
   });
 }
 
+// Tiles ALL the given chart specs onto ONE page (used by the "one page per tab" push).
+// Grid: 1 chart = 1 column, 2 to 6 charts = 2 columns, 7 to 12 = 3 columns, more = 4 columns.
+// Each cell has a real title text box, the chart, and (only up to 6 charts) its data table.
+// Above 6 charts the tables are left out because they would be too small to read.
+// Returns { tables: true/false } so the caller can tell the person.
+function dgTileSpecsOnPage(pg, specList, pageW, pageH, heading) {
+  const n = specList.length;
+  const withTables = n <= 6;
+  const cols = n <= 1 ? 1 : (n <= 6 ? 2 : (n <= 12 ? 3 : 4));
+  const rows = Math.ceil(n / cols);
+  const margin = Math.round(pageW * 0.04);
+  const headH = heading ? 34 : 0;
+  const top = margin + headH;
+  if (heading) {
+    pg.placedTexts.push({
+      id: 'ptxt_' + (++pdfedPlacedTextSeq),
+      text: String(heading), x: margin, y: margin, fontSize: 18,
+      fontFamily: 'Inter, sans-serif', color: '#101820',
+      bold: true, italic: false, underline: false, align: 'left',
+      locked: false, zIndex: pdfedNextZ(pg), w: pageW - margin * 2
+    });
+  }
+  const cellW = (pageW - margin * (cols + 1)) / cols;
+  const cellH = (pageH - top - margin * (rows)) / rows;
+  const titleFont = n > 6 ? 9 : 11;
+  const titleH = Math.min(n > 6 ? 16 : 20, Math.round(cellH * 0.09));
+  if (!pg.placedTables) pg.placedTables = [];
+  specList.forEach((spec, i) => {
+    const canvas = dgRenderSpecChartOnlyCanvas(spec);
+    const dataUrl = canvas.toDataURL('image/png');
+    const aspect = canvas.height / canvas.width;
+    const col = i % cols, row = Math.floor(i / cols);
+    const cellX = margin + col * (cellW + margin);
+    const cellY = top + row * (cellH + margin);
+    pg.placedTexts.push({
+      id: 'ptxt_' + (++pdfedPlacedTextSeq),
+      text: spec.title || 'Chart', x: cellX, y: cellY, fontSize: titleFont,
+      fontFamily: 'Inter, sans-serif', color: '#101820',
+      bold: true, italic: false, underline: false, align: 'center',
+      locked: false, zIndex: pdfedNextZ(pg), w: cellW
+    });
+    const chartCellTop = cellY + titleH;
+    const chartCellH = withTables ? (cellH - titleH) * 0.62 : (cellH - titleH);
+    let w = cellW, h = w * aspect;
+    if (h > chartCellH) { h = chartCellH; w = h / aspect; }
+    const x = cellX + (cellW - w) / 2;
+    const y = chartCellTop + (chartCellH - h) / 2;
+    dgBakePlacedImage(pg, dataUrl, x, y, w, h);
+    if (withTables) {
+      const tableY = chartCellTop + chartCellH + Math.round(cellH * 0.03);
+      const tableAvailH = cellY + cellH - tableY;
+      const table = dgBuildTableForSpec(spec, cellX, tableY, cellW, tableAvailH);
+      if (table) {
+        table.zIndex = pdfedNextZ(pg);
+        pg.placedTables.push(table);
+      }
+    }
+  });
+  return { tables: withTables };
+}
+window.dgTileSpecsOnPage = dgTileSpecsOnPage;
+
 // Pushes every chart in the gallery to the Workspace, either as its own new page per chart,
 // or all tiled onto the page currently open there — the same two destinations the single-chart
 // "Push Chart to Workspace" choice offers, just applied to the whole batch at once.
-async function dgPushAllMultiCharts(mode, specsOverride) {
+async function dgPushAllMultiCharts(mode, specsOverride, groupsOverride) {
   // specsOverride (js/106 tab picker): push these specs instead of the open gallery.
   const specList = (Array.isArray(specsOverride) && specsOverride.length) ? specsOverride : dgMultiCharts;
   if (!specList.length) return;
@@ -4486,7 +4548,40 @@ async function dgPushAllMultiCharts(mode, specsOverride) {
   }
 
   try {
-    if (mode === 'new') {
+    if (mode === 'tab') {
+      // One brand-new page per TAB. Every chart of a tab is tiled together on that tab's page,
+      // with the tab name as a heading. 5 tabs with 3, 1, 5, 4 and 2 charts = 5 pages.
+      const groups = (Array.isArray(groupsOverride) && groupsOverride.length)
+        ? groupsOverride.filter(g => g && Array.isArray(g.specs) && g.specs.length)
+        : [{ name: '', specs: specList }];
+      let firstNewIdx = -1, chartTotal = 0, droppedTables = 0;
+      groups.forEach(g => {
+        const { w: eW, h: eH } = dgPageRawSize(null);
+        const bg = document.createElement('canvas');
+        bg.width = eW; bg.height = eH;
+        const bctx = bg.getContext('2d');
+        bctx.fillStyle = '#ffffff';
+        bctx.fillRect(0, 0, eW, eH);
+        const pg = { type: 'blank', dataUrl: bg.toDataURL('image/png'), modified: true, edits: {}, textBlocks: [], placedTexts: [], placedImages: [], placedTables: [], label: 'Diagram', bgColor: '#ffffff', pageMM: [210, 297] };
+        const r = dgTileSpecsOnPage(pg, g.specs, eW, eH, g.name);
+        if (!r.tables) droppedTables++;
+        chartTotal += g.specs.length;
+        pdfed.pages.push(pg);
+        if (firstNewIdx === -1) firstNewIdx = pdfed.pages.length - 1;
+        if (state && state.stats) state.stats.pages++;
+      });
+      if (placeholderPage && pdfed.pages.length > 1) {
+        pdfed.pages.splice(0, 1);
+        firstNewIdx = Math.max(0, firstNewIdx - 1);
+        if (state && state.stats) state.stats.pages--;
+      }
+      if (typeof updateStats === 'function') updateStats();
+      navigate('pdfeditor');
+      if (typeof pdfedBuildStrip === 'function') await pdfedBuildStrip();
+      if (typeof pdfedGoto === 'function') await pdfedGoto(firstNewIdx);
+      setTimeout(() => { if (typeof pdfedZoomFit === 'function') pdfedZoomFit(); }, 120);
+      toast(`Added ${groups.length} ${groups.length === 1 ? 'page' : 'pages'} (${chartTotal} charts, one page per tab)` + (droppedTables ? '. Pages with more than 6 charts show charts only, so they stay readable' : ''), 'success');
+    } else if (mode === 'new') {
       // One brand-new page per chart, each sized to fill most of its page.
       let firstNewIdx = -1;
       specList.forEach(spec => {
