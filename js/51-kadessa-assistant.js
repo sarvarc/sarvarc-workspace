@@ -156,6 +156,7 @@
   //   mf_add_field {type}                    mf_update_title {title}
   //   mf_update_description {description}    mf_toggle_required {fieldId, required}
   //   mf_remove_field {fieldId}
+  //   mf_edit_fields {edits:[{id? | q?, label?, options?, required?, type?, stars?}]}   (js/110: change questions already in the form)
   //   mf_create_form {title?, description?, fields?: [{type, label?, required?, stars?}]}   (stars: 3-10, only for type 'rating')
   //     -- Builds a BLANK form (optionally titled/described, optionally
   //     with custom fields) from scratch. Use this when the user describes
@@ -1715,9 +1716,11 @@
               formTitle: form.title,
               formDescription: form.desc || '',
               fieldCount: (form.fields || []).length,
-              fields: (form.fields || []).map(function(f){
+              // js/110: every item with its position n, its question number q (section headings have none), its id, the real choices.
+              fields: (window.mfEditKadessa ? window.mfEditKadessa.overview(form) : (form.fields || []).map(function(f){
                 return { type: f.type, label: f.label, required: !!f.required };
-              }),
+              })),
+              questionCount: (window.mfEditKadessa ? window.mfEditKadessa.questionCount(form) : undefined),
               isPublished: !!form.publishedId,
               shareUrl: form.publishedId ? (typeof window.mfShareLink === 'function' ? window.mfShareLink(form) : (SARVARC_FORMS_PUBLIC_BASE_URL + '/?f=' + form.shareSlug)) : null,
               responseCount: responses.length
@@ -2515,6 +2518,7 @@
       c.daAnalyze = true; // tells the Worker this client can analyse the open table in chat (da_analyze)
       c.daSummaries = true; // tells the Worker this client can add summary columns (da_add_summary)
       c.daTableNotes = true; // tells the Worker this client can remember what the person says about each table (da_remember_tables)
+      c.mfEditHands = true; // tells the Worker this client can change questions already in a form (mf_edit_fields, js/110)
       c.daTabsHands = true; // tells the Worker this client can rename and reorder the Data Arrangement table tabs (da_rename_tab, da_move_tab)
       // The table tabs in the order on screen (n, name, open, pair, rows, columns), from any panel. js/108.
       try { if (window.daTabsKadessa){ var ovd = window.daTabsKadessa.overview(); if (ovd && ovd.count) c.daTabs = ovd; } } catch (e) { console.warn('[Kadessa] table tabs overview failed', e); }
@@ -3350,6 +3354,17 @@
         await mfSetBannerFromDataUrl(entry.dataUrl);
       },
       label: function(){ return 'Set the attached image as this form\'s header banner.'; }
+    },
+    // mf_edit_fields {edits:[{id? | q?, label?, options?, required?, type?, stars?}]} -- change questions that ALREADY exist (js/110).
+    //   Several questions in one call = one undo step. Everything is checked first; a bad edit changes nothing. The line she gets
+    //   back says what REALLY changed, so her reply cannot claim more than was done.
+    mf_edit_fields: {
+      risk: 'safe',
+      run: function(p){ if (!window.mfEditKadessa) throw new Error('changing questions is not available in this version of the app'); return window.mfEditKadessa.apply(p); },
+      label: function(p){
+        var n = Array.isArray(p.edits) ? p.edits.length : 0;
+        return 'Change ' + n + ' question' + (n === 1 ? '' : 's') + ' in the form.';
+      }
     },
     mf_toggle_required: { risk: 'safe',   run: function(p){ mfToggleFieldRequired(p.fieldId, !!p.required); }, label: function(p){ return (p.required ? 'Mark' : 'Unmark') + ' that field as required.'; } },
     mf_remove_field:   { risk: 'confirm', run: function(p){ mfRemoveField(p.fieldId); }, label: function(){ return 'Remove that field from the form. This can be undone with Ctrl+Z.'; } },
