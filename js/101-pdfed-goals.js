@@ -9,7 +9,7 @@
       i: ic('<path d="M4 20l7-7"/><path d="M13 5l1.2 2.8L17 9l-2.8 1.2L13 13l-1.2-2.8L9 9l2.8-1.2z"/><path d="M18 14l.7 1.6L20.3 16l-1.6.7L18 18.3l-.7-1.6L15.7 16l1.6-.4z"/>') },
     { t: 'Build charts from my data', s: 'Charts', d: 'Turns any table into a clear chart in Diagrams & Graphs.', run: go('diagrams'),
       i: ic('<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>') },
-    { t: 'Clone a format I like', s: 'Clone', d: 'Show a reference, add your content, and Workstyle rebuilds it the same way.', run: function () { if (typeof wsToggle === 'function') wsToggle(); },
+    { t: 'Clone a format I like', s: 'Clone', d: 'Show a reference, add your content, and Workstyle rebuilds it the same way.', run: function (card) { if (typeof pgOpenWorkstyle === 'function') pgOpenWorkstyle(card); else if (typeof wsToggle === 'function') wsToggle(); },
       i: ic('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>') },
     { t: 'Pull images out of a file', s: 'Images', d: 'Extracts every picture from a PDF or document.', run: go('extract'),
       i: ic('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>') },
@@ -35,7 +35,7 @@
     GOALS.forEach(function (g, n) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'pg-card'; b.title = g.t;
       b.innerHTML = '<span class="pg-ico">' + g.i + '</span><span class="pg-body"><span class="pg-t">' + g.t + '</span><span class="pg-s">' + g.s + '</span></span><span class="pg-key" aria-hidden="true">' + (n + 1) + '</span>';
-      b.onclick = function () { try { g.run(); } catch (e) { console.warn('[goals]', g.t, e); } };
+      b.onclick = function () { try { g.run(b); } catch (e) { console.warn('[goals]', g.t, e); } };
       b.onmouseenter = b.onfocus = function () { speak(g.d); };
       b.onmouseleave = b.onblur = function () { speak(IDLE); };
       grid.appendChild(b);
@@ -88,7 +88,7 @@
     var box = document.getElementById('pgGoals'), t = e.target;
     if (!box || !box.offsetParent || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))) return;
     var sec = document.getElementById('sec-pdfeditor'); if (!sec || !sec.classList.contains('active')) return;
-    var g = GOALS[+e.key - 1]; if (g) { e.preventDefault(); try { g.run(); } catch (x) { console.warn('[goals]', x); } }
+    var g = GOALS[+e.key - 1]; if (g) { e.preventDefault(); try { g.run(box.querySelectorAll('.pg-card')[+e.key - 1]); } catch (x) { console.warn('[goals]', x); } }
   });
   function inject() {
     var ph = document.getElementById('pdfedPlaceholder'); if (!ph || document.getElementById('pgGoals')) return;
