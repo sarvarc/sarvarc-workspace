@@ -2515,6 +2515,9 @@
       c.daAnalyze = true; // tells the Worker this client can analyse the open table in chat (da_analyze)
       c.daSummaries = true; // tells the Worker this client can add summary columns (da_add_summary)
       c.daTableNotes = true; // tells the Worker this client can remember what the person says about each table (da_remember_tables)
+      c.daTabsHands = true; // tells the Worker this client can rename and reorder the Data Arrangement table tabs (da_rename_tab, da_move_tab)
+      // The table tabs in the order on screen (n, name, open, pair, rows, columns), from any panel. js/108.
+      try { if (window.daTabsKadessa){ var ovd = window.daTabsKadessa.overview(); if (ovd && ovd.count) c.daTabs = ovd; } } catch (e) { console.warn('[Kadessa] table tabs overview failed', e); }
       c.workstyle = true; // tells the Worker this client can save work styles (workstyle_save, workstyle_list)
       c.dgTabsPush = true; // tells the Worker this client can push chart tabs to the Workspace (dg_push_tabs)
       // Every chart tab, from any panel: its number, name, whether it is open and what charts it holds.
@@ -3074,6 +3077,24 @@
       label: function(p){
         var n = Array.isArray(p.tables) ? p.tables.length : 0;
         return 'Remember what you told me about ' + n + ' table' + (n === 1 ? '' : 's') + '.';
+      }
+    },
+    // da_rename_tab {tab?, newName} / da_move_tab {tab?, to? | position? | before? | after?}
+    //   -- rename or reorder the TABLE TABS along the top of Data Arrangement (js/108 on top of js/107). Not chart tabs in
+    //   Diagrams & Graphs, not a table placed on a PDF page, not a column heading. Matching is strict (js/108 resolve):
+    //   a wrong or doubtful name stops with a plain error that lists the tabs. Each hands back a line (say) that states what
+    //   REALLY happened (final name, new position, formulas updated) so her reply can never claim more than was done.
+    da_rename_tab: {
+      risk: 'safe',
+      run: function(p){ if (!window.daTabsKadessa) throw new Error('renaming tabs is not available in this version of the app'); return window.daTabsKadessa.rename(p); },
+      label: function(p){ return 'Rename the tab ' + (p.tab ? '\"' + p.tab + '\"' : 'that is open') + ' to \"' + (p.newName || '') + '\".'; }
+    },
+    da_move_tab: {
+      risk: 'safe',
+      run: function(p){ if (!window.daTabsKadessa) throw new Error('moving tabs is not available in this version of the app'); return window.daTabsKadessa.move(p); },
+      label: function(p){
+        var where = p.position ? p.position : (p.to != null ? 'position ' + p.to : (p.before ? 'before ' + p.before : (p.after ? 'after ' + p.after : 'a new place')));
+        return 'Move the tab ' + (p.tab ? '\"' + p.tab + '\"' : 'that is open') + ' to ' + where + '.';
       }
     },
     da_create_table_from_template: {
@@ -4723,6 +4744,33 @@
   // Graphs, only run when the person's own words in THIS turn ask for a visual (chart, graph,
   // plot, diagram, map, pie and so on) or they are already standing in Diagrams & Graphs.
   // Analysing, summarising, comparing and "what should I look at" are answered in chat.
+  // GUARD: three different things are called "tab" or "table" (Data Arrangement table tabs, Diagrams & Graphs chart tabs, a table
+  // placed on a PDF page). da_rename_tab and da_move_tab only touch the first. The Worker prompt says the same; this is the
+  // safety net that does not depend on the model getting it right: if the person's own words in THIS turn clearly point at one of
+  // the other two, the tab tools refuse and say what to do instead. A message that also says table / sheet / Data Arrangement is left alone.
+  function kadessa_tabMismatch(action, userText){
+    if (!action || !action.type) return null;
+    var t = String(userText || '').toLowerCase();
+    var isTabTool = action.type === 'da_rename_tab' || action.type === 'da_move_tab';
+    var saysData = /\b(tables?|sheets?|spreadsheets?|data arrangement|data tab)\b/.test(t);
+    var inDiagrams = false;
+    try{ inDiagrams = typeof unifiedActiveSection === 'function' && unifiedActiveSection() === 'diagrams'; }catch(e){}
+    if (isTabTool){
+      var saysChart = /\b(charts?|graphs?|diagrams?|plots?|visuals?|flow\s?charts?|maps?)\b/.test(t);
+      if ((saysChart || inDiagrams) && !saysData){
+        return "that sounds like a chart tab in Diagrams & Graphs, and I can't rename or reorder those. I only change the table tabs in Data Arrangement. Double click a chart tab to rename it. If you meant a table tab, say \"the Sales table tab\" and I'll do it.";
+      }
+      // The word table does not excuse this one: "move the pricing table to the top of this page" is the PDF. Only the word tab does.
+      if (action.type === 'da_move_tab' && /\b(pdf|slides?|on (the|this) page|on page|top of (the|this) page|bottom of (the|this) page|page \d+)\b/.test(t) && !/\btabs?\b/.test(t) && !/\bdata arrangement\b/.test(t)){
+        return "that sounds like moving a table on a PDF page, not reordering the tabs in Data Arrangement. Tell me where on the page it should go and I'll move it there.";
+      }
+    }
+    if (action.type === 'pdfed_move_item' && /\btabs?\b/.test(t) && !/\b(pdf|on (the|this) page|page \d+)\b/.test(t)){
+      try{ if (typeof unifiedActiveSection === 'function' && unifiedActiveSection() === 'dataarrange') return "you talked about a tab, and I move items on a PDF page only. To reorder the table tabs in Data Arrangement, say which tab goes where, for example \"move Costs before Sales\"."; }catch(e){}
+    }
+    return null;
+  }
+
   function kadessa_vizWithoutAsk(action, userText){
     if (!action || !action.type) return null;
     var isViz = (/^dg_/.test(action.type) && action.type !== 'dg_push_tabs') || // pushing charts that already exist is not building one
@@ -5270,7 +5318,7 @@
             kfxAddWhere(card, action);
             const undoBefore = { top: kadessaLogTop(), clock: kadessaClockNow() };
             kadessaLastCancelled = false;
-            const mismatch = kadessa_tableFormMismatch(action && action.type, userText) || kadessa_vizWithoutAsk(action, userText);
+            const mismatch = kadessa_tableFormMismatch(action && action.type, userText) || kadessa_tabMismatch(action, userText) || kadessa_vizWithoutAsk(action, userText);
             const problem = mismatch || await kfxRun(action, function(){ return kadessaExecuteAction(action); }, kfxFast);
             const failed = !!mismatch || (typeof problem === 'string' && /^Couldn't complete that/.test(problem));
             kadessaActCardFinish(card, failed ? 'fail' : (kadessaLastCancelled ? 'skip' : 'done'), (failed || kadessaLastCancelled) ? null : kadessaUndoSnapshot(undoBefore));

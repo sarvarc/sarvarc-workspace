@@ -337,5 +337,5 @@
     try { decorate(); } catch (e) { /* bar not drawn yet */ }
   }
 
-  window.daTabTools = { units: units, moveUnit: moveUnit, renameUnit: renameUnit, rewriteFormula: rewriteFormula, cleanName: cleanName };
+  window.daTabTools = { units: units, moveUnit: moveUnit, renameUnit: renameUnit, rewriteFormula: rewriteFormula, cleanName: cleanName, flush: flushNow };
 })();
