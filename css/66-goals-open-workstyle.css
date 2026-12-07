@@ -1,0 +1,33 @@
+/* Opening Workstyle (js/111-goals-open-workstyle.js, also used whenever the panel opens).
+   The panel blooms out of its own button, its parts settle in one after another, the button gives one soft ring.
+   Opening only: closing stays instant, as before. Reduced-motion visitors get none of it. */
+.ws-panel.open { transform-origin: var(--ws-ox, 96px) var(--ws-oy, -8px); animation: wsBloom .34s cubic-bezier(.2,.8,.2,1) backwards; }
+.ws-panel.open > * { animation: wsRise .42s cubic-bezier(.2,.8,.2,1) backwards; }
+.ws-panel.open > :nth-child(1) { animation-delay: .06s; }
+.ws-panel.open > :nth-child(2) { animation-delay: .09s; }
+.ws-panel.open > :nth-child(3) { animation-delay: .12s; }
+.ws-panel.open > :nth-child(4) { animation-delay: .15s; }
+.ws-panel.open > :nth-child(5) { animation-delay: .18s; }
+.ws-panel.open > :nth-child(n+6) { animation-delay: .21s; }
+@keyframes wsBloom { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes wsRise  { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+/* one soft ring on the top-bar button as the panel arrives */
+#wsOpenBtn.ws-nudge { animation: wsNudge 1s cubic-bezier(.2,.7,.2,1); }
+@keyframes wsNudge {
+  0%   { box-shadow: 0 0 0 0 rgba(0,194,255,.55); background-color: rgba(0,194,255,.14); }
+  70%  { background-color: rgba(0,194,255,.08); }
+  100% { box-shadow: 0 0 0 13px rgba(0,194,255,0); }
+}
+
+/* the icon tile that travels from the goal card to the button */
+.pg-fly { position: fixed; z-index: 9999; pointer-events: none; will-change: transform, opacity; }
+.pg-fly-in { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 10px; color: var(--cyan, #00C2FF);
+  background: linear-gradient(rgba(0,194,255,.16), rgba(0,194,255,.16)), var(--bg2, #101822);
+  box-shadow: inset 0 0 0 1px rgba(0,194,255,.55), 0 8px 22px rgba(0,150,230,.35); }
+.pg-fly-in svg { width: 17px; height: 17px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-panel.open, .ws-panel.open > * { animation: none; }
+  #wsOpenBtn.ws-nudge { animation: none; }
+}
