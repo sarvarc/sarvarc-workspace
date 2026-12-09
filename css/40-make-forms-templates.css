@@ -685,7 +685,7 @@
 @media (prefers-reduced-motion: reduce) { .gdg.pull .gdg-c { animation:none !important; } }
 .mf-gd[data-fx="hypergrid"] .gdg { opacity:.62; }
 
-/* ─── DREAM LIGHTS in Live Preview: the same soft lights, standing still ─── */
+/* ─── DREAM LIGHTS in Live Preview: the same soft lights, moving exactly like the published form ─── */
 .gdp.gdl { container-type:size; perspective:none; }
 .gdl-core { position:absolute; left:-20%; top:-30%; width:140%; height:160%; border-radius:50%; pointer-events:none; opacity:var(--e,.1); transform:scale(var(--cs,.8)); transition:opacity 2.4s ease,transform 3s cubic-bezier(.2,.7,.2,1); background:radial-gradient(closest-side,rgba(255,225,200,.85),rgba(255,190,210,.3) 42%,transparent 100%); }
 .gdl-o { position:absolute; display:block; width:var(--d,20cqmin); height:var(--d,20cqmin); margin:calc(var(--d,20cqmin) / -2) 0 0 calc(var(--d,20cqmin) / -2); border-radius:50%; pointer-events:none; opacity:0;
@@ -696,3 +696,24 @@
 .gdl-o.out { opacity:0; transform:translate3d(var(--ox,0),var(--oy,0),0) scale(2.4); transition:transform 1.5s cubic-bezier(.55,0,.85,.45),opacity 1.2s ease-in; }
 @media (prefers-reduced-motion: reduce) { .gdl-o, .gdl-core { transition:none !important; } }
 .mf-gd[data-fx="lights"]::before { background-image:radial-gradient(60% 55% at 70% 35%,rgba(255,159,196,.14),transparent 70%),radial-gradient(55% 55% at 20% 70%,rgba(143,176,255,.14),transparent 70%); background-repeat:no-repeat; }
+
+/* ─── Live Preview now runs the SAME motion as the published form (drivers in js/74) and uses the same reading pool, so what you see is what the client sees ─── */
+/* reading pool: inside the scrim, screen sized, fades out before the edges (no box edge, no dark side bands). Same numbers as forms-page/index.html */
+.mf-gd[data-fx="lights"] .gdp-scrim { background:radial-gradient(ellipse 38% 56% at 38% 50%,rgba(12,10,30,0.38) 0%,rgba(12,10,30,0.296) 28%,rgba(12,10,30,0.171) 52%,rgba(12,10,30,0.061) 76%,rgba(12,10,30,0) 100%),linear-gradient(180deg,rgba(12,10,30,.28),transparent 22%,transparent 74%,rgba(12,10,30,.34)); }
+@container (max-aspect-ratio:1/1) { .mf-gd[data-fx="lights"] .gdp-scrim { background:radial-gradient(ellipse 50% 56% at 50% 50%,rgba(12,10,30,0.38) 0%,rgba(12,10,30,0.296) 28%,rgba(12,10,30,0.171) 52%,rgba(12,10,30,0.061) 76%,rgba(12,10,30,0) 100%),linear-gradient(180deg,rgba(12,10,30,.28),transparent 22%,transparent 74%,rgba(12,10,30,.34)); } }
+.mf-gd[data-fx="hypergrid"] .gdp-scrim { background:radial-gradient(ellipse 38% 56% at 38% 50%,rgba(13,11,31,0.55) 0%,rgba(13,11,31,0.429) 28%,rgba(13,11,31,0.248) 52%,rgba(13,11,31,0.088) 76%,rgba(13,11,31,0) 100%),linear-gradient(90deg,rgba(13,11,31,.5),rgba(13,11,31,.2) 55%,transparent 85%),linear-gradient(180deg,rgba(13,11,31,.5),transparent 28%,transparent 68%,rgba(13,11,31,.6)),radial-gradient(60% 55% at 62% 50%,rgba(255,255,255,.07),transparent 75%); }
+@media (max-aspect-ratio:1/1) { .mf-gd[data-fx="hypergrid"] .gdp-scrim { background:radial-gradient(ellipse 50% 56% at 50% 50%,rgba(13,11,31,0.55) 0%,rgba(13,11,31,0.429) 28%,rgba(13,11,31,0.248) 52%,rgba(13,11,31,0.088) 76%,rgba(13,11,31,0) 100%),linear-gradient(90deg,rgba(13,11,31,.5),rgba(13,11,31,.2) 55%,transparent 85%),linear-gradient(180deg,rgba(13,11,31,.5),transparent 28%,transparent 68%,rgba(13,11,31,.6)),radial-gradient(60% 55% at 62% 50%,rgba(255,255,255,.07),transparent 75%); } }
+.mf-gd[data-fx="tesseract"] .gdp-scrim { background:radial-gradient(ellipse 38% 56% at 38% 50%,rgba(3,5,12,0.7) 0%,rgba(3,5,12,0.546) 28%,rgba(3,5,12,0.315) 52%,rgba(3,5,12,0.112) 76%,rgba(3,5,12,0) 100%),linear-gradient(90deg,rgba(2,4,9,.55),rgba(2,4,9,.18) 55%,transparent 80%),linear-gradient(to top,rgba(127,178,255,.08),transparent 32%); }
+@media (max-aspect-ratio:1/1) { .mf-gd[data-fx="tesseract"] .gdp-scrim { background:radial-gradient(ellipse 50% 56% at 50% 50%,rgba(3,5,12,0.7) 0%,rgba(3,5,12,0.546) 28%,rgba(3,5,12,0.315) 52%,rgba(3,5,12,0.112) 76%,rgba(3,5,12,0) 100%),linear-gradient(90deg,rgba(2,4,9,.55),rgba(2,4,9,.18) 55%,transparent 80%),linear-gradient(to top,rgba(127,178,255,.08),transparent 32%); } }
+.mf-gd[data-fx="lights"] .mf-gd-screen > * { text-shadow:0 1px 16px rgba(0,0,0,.55); }
+.mf-gd[data-arrive] .gdp-end { transform:translate3d(0,0,-900px); }
+.mf-gd[data-arrive] .gdg-f { box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 0 16px rgba(0,0,0,.3); }
+/* each question enters from a different side, like the published form (data-sv is set on every move) */
+.mf-gd[data-tr="enter"][data-sv="1"] .mf-gd-screen:not(.mf-gd-shake) { animation-name:gdpV1; }
+.mf-gd[data-tr="enter"][data-sv="2"] .mf-gd-screen:not(.mf-gd-shake) { animation-name:gdpV2; }
+.mf-gd[data-tr="enter"][data-sv="3"] .mf-gd-screen:not(.mf-gd-shake) { animation-name:gdpV3; }
+.mf-gd[data-tr="enter"][data-sv="4"] .mf-gd-screen:not(.mf-gd-shake) { animation-name:gdpV4; }
+.mf-gd[data-fx="lights"][data-tr="enter"] .mf-gd-screen:not(.mf-gd-shake) { animation-duration:1.5s; animation-timing-function:cubic-bezier(.22,.7,.2,1); animation-delay:.45s; animation-fill-mode:both; }
+.mf-gd[data-fx="lights"][data-tr="enter"] .mf-gd-screen:has(> h1):not(.mf-gd-shake) { animation-duration:1.9s; animation-delay:1.1s; }
+.mf-gd[data-fx="hypergrid"][data-tr="enter"] .mf-gd-screen:not(.mf-gd-shake) { animation-duration:1.5s; animation-timing-function:cubic-bezier(.22,.7,.2,1); animation-delay:.45s; animation-fill-mode:both; }
+.mf-gd[data-fx="hypergrid"][data-tr="enter"] .mf-gd-screen:has(> h1):not(.mf-gd-shake) { animation-duration:1.9s; animation-delay:1.1s; }
