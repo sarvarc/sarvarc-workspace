@@ -112,10 +112,7 @@ function mfGdTplApply(ov, f) {
   ov.style.setProperty('--gd1', t.c1); ov.style.setProperty('--gd2', t.c2);
   ov.style.setProperty('--fx1', t.k1); ov.style.setProperty('--fx2', t.k2);
   mfGdFoldSync(ov);
-  mfGdPassSync(ov);
-  mfGdTessSync(ov);
-  mfGdHyperSync(ov);
-  mfGdLightsSync(ov);
+  mfGdDriverSync(ov);
 }
 
 // Cinematic (fx = fold): the same unfolding 3D boxes the published form shows, so Live Preview matches.
@@ -138,31 +135,12 @@ function mfGdFoldSync(ov) {
   if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
 }
 
-// Threshold (fx = passage): the same door frames, standing still, so Live Preview matches the look. Built once, removed for any other look.
-function mfGdPassSync(ov) {
-  var has = ov.querySelector(':scope > .gdp');
-  if (ov.getAttribute('data-fx') !== 'passage') { if (has) has.remove(); return; }
-  if (has) return;
-  var h = '<div class="gdp-rig"><div class="gdp-end" style="--e:.5"></div>';
-  for (var k = 0; k < 6; k++) h += '<div class="gdp-f" style="--s:' + k + ';opacity:' + (k === 0 ? 0 : Math.max(0, 1 - (k - 1) * 0.15)) + '"></div>';
-  var w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
+// ─── Live Preview motion: the SAME drivers the published form runs (copied from forms-page/index.html: gdPassage, gdTess, gdHyper, gdLights), so what you see here is what the client sees. ───
+// Each driver builds its layer once on the overlay and moves it every time the question changes (mfGdRender calls ov._gdDrv). Only transform and opacity move, only on a click. Removed for any other look.
+function mfGdDrvMount(ov, w) {
   var blobs = ov.querySelector(':scope > .gdx-blobs');
   if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
 }
-
-// Tesseract (fx = tesseract): the same boxes, closed and standing still, so Live Preview matches the look.
-function mfGdTessSync(ov) {
-  var has = ov.querySelector(':scope > .gdp[data-tess]');
-  if (ov.getAttribute('data-fx') !== 'tesseract') { if (has) has.remove(); return; }
-  if (has) return;
-  var h = '<div class="gdp-rig"><div class="gdp-end" style="--e:.5"></div>';
-  for (var k = 0; k < 8; k++) h += '<div class="gdt-b" style="--tc:var(--b' + (k % 3 + 1) + ');--s:' + k + ';opacity:' + (k === 0 ? 0 : Math.max(0, 1 - (k - 1) * 0.1)) + '"><i class="gdt-w t"></i><i class="gdt-w b"></i><i class="gdt-w l"></i><i class="gdt-w r"></i></div>';
-  var w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('data-tess', '1'); w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
-  var blobs = ov.querySelector(':scope > .gdx-blobs');
-  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
-}
-
-// Hypercube Wall (fx = hypergrid): the same 20 solid cubes, standing still and lit from the top left, so Live Preview matches the look.
 function mfGdHyperShade(ax, ay) {
   var ra = ax * Math.PI / 180, rb = ay * Math.PI / 180, L = [-0.45, -0.75, 0.5], m = Math.sqrt(0.2025 + 0.5625 + 0.25);
   return [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 1, 0]].map(function (n) {
@@ -171,34 +149,198 @@ function mfGdHyperShade(ax, ay) {
     return +(0.62 + 0.38 * Math.max(0, (x1 * L[0] + y2 * L[1] + z2 * L[2]) / m)).toFixed(2);
   });
 }
-function mfGdHyperSync(ov) {
-  var has = ov.querySelector(':scope > .gdp[data-hyper]');
-  if (ov.getAttribute('data-fx') !== 'hypergrid') { if (has) has.remove(); return; }
-  if (has) return;
-  var h = '<div class="gdg" style="grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr)">';
-  for (var r = 0; r < 4; r++) for (var c = 0; c < 5; c++) {
-    var i = r * 5 + c, a0 = -18 + ((i * 7) % 5 - 2) * 2, b0 = 28 + ((i * 11) % 5 - 2) * 3, sh = mfGdHyperShade(a0, b0), f = '';
-    for (var q = 0; q < 6; q++) f += '<i class="gdg-f" style="--sh:' + sh[q] + '"></i>';
-    h += '<div class="gdg-c t' + ((r + c) % 3) + '"><div class="gdg-k" style="--ax:' + a0 + 'deg;--ay:' + b0 + 'deg">' + f + '</div></div>';
-  }
-  var w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('data-hyper', '1'); w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
-  var blobs = ov.querySelector(':scope > .gdx-blobs');
-  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
+
+function mfGdPassage(root) {
+  const bg = root;
+  if (!bg || root.getAttribute('data-fx') !== 'passage' || bg.querySelector('.gdp')) return null;
+  const N = (root.clientWidth || 1000) <= 700 ? 5 : 7, mod = (a, n) => ((a % n) + n) % n;
+  const w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('aria-hidden', 'true');
+  w.innerHTML = '<div class="gdp-rig"><div class="gdp-end"></div>' + '<div class="gdp-f"></div>'.repeat(N) + '</div><div class="gdp-scrim"></div>';
+  mfGdDrvMount(root, w);
+  const rig = w.querySelector('.gdp-rig'), end = w.querySelector('.gdp-end'), fr = Array.prototype.slice.call(w.querySelectorAll('.gdp-f'));
+  const op = s => s === 0 ? 0 : Math.max(0, 1 - (s - 1) * 0.15);
+  let first = true, prev = 0;
+  return function (d, p) {
+    rig.style.setProperty('--cx', ((d % 3) - 1) * 1.1 + '%');
+    rig.style.setProperty('--cr', (d % 2 ? 0.7 : -0.7) + 'deg');
+    end.style.setProperty('--e', (0.42 + Math.min(1.3, p) * 0.5).toFixed(2));
+    if (first) {
+      first = false; prev = d;
+      fr.forEach((f, k) => { f.style.transition = 'none'; f.style.setProperty('--s', mod(k - d, N) + 3); f.style.opacity = 0; });
+      void w.offsetWidth; w.classList.add('gdp-open');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        fr.forEach((f, k) => { const s = mod(k - d, N); f.style.transition = ''; f.style.setProperty('--s', s); f.style.opacity = op(s); });
+        setTimeout(() => w.classList.remove('gdp-open'), 2600);
+      }));
+      return;
+    }
+    fr.forEach((f, k) => {
+      const s = mod(k - d, N), wrapped = Math.floor((k - prev) / N) !== Math.floor((k - d) / N);
+      if (wrapped) { f.style.transition = 'none'; f.style.opacity = 0; f.style.setProperty('--s', s); void f.offsetWidth; f.style.transition = ''; }
+      else f.style.setProperty('--s', s);
+      f.style.opacity = op(s);
+    });
+    prev = d;
+  };
 }
 
-// Dream Lights (fx = lights): the same soft lights, standing still, so Live Preview matches the look.
-function mfGdLightsSync(ov) {
-  var has = ov.querySelector(':scope > .gdp[data-lights]');
-  if (ov.getAttribute('data-fx') !== 'lights') { if (has) has.remove(); return; }
-  if (has) return;
-  var h = '<div class="gdl-core" style="--e:.2"></div>', cols = ['var(--b1)', 'var(--b2)', 'var(--b3)'];
-  for (var r = 0; r < 4; r++) for (var c = 0; c < 5; c++) {
-    var i = r * 5 + c, x = (c + 0.5 + (((i * 7) % 5) - 2) * 0.12) / 5 * 100, y = (r + 0.5 + (((i * 11) % 5) - 2) * 0.12) / 4 * 100;
-    h += '<i class="gdl-o on" style="left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%;--d:' + (14 + (i * 5) % 14) + 'cqmin;--c:' + cols[(r + c) % 3] + ';--oo:' + (0.3 + ((i * 3) % 4) * 0.08).toFixed(2) + '"></i>';
+function mfGdTess(root) {
+  const bg = root;
+  if (!bg || root.getAttribute('data-fx') !== 'tesseract' || bg.querySelector('.gdp')) return null;
+  const N = (root.clientWidth || 1000) <= 700 ? 12 : 20, mod = (a, n) => ((a % n) + n) % n;
+  const w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('aria-hidden', 'true');
+  let h = '<div class="gdp-rig"><div class="gdp-end"></div>';
+  for (let k = 0; k < N; k++) h += '<div class="gdt-b" style="--tc:var(--b' + (k % 3 + 1) + ')"><i class="gdt-w t"></i><i class="gdt-w b"></i><i class="gdt-w l"></i><i class="gdt-w r"></i></div>';
+  w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
+  mfGdDrvMount(root, w);
+  const rig = w.querySelector('.gdp-rig'), end = w.querySelector('.gdp-end'), bx = Array.prototype.slice.call(w.querySelectorAll('.gdt-b'));
+  const op = s => s === 0 ? 0 : Math.max(0, 1 - (s - 1) * 0.05);
+  let first = true, prev = 0;
+  const walls = (b, dl) => Array.prototype.forEach.call(b.children, c => c.style.setProperty('--dl', dl + 's'));
+  return function (d, p) {
+    rig.style.setProperty('--cx', ((d % 3) - 1) * 1.1 + '%');
+    rig.style.setProperty('--cr', (d % 2 ? 0.7 : -0.7) + 'deg');
+    end.style.setProperty('--e', (0.42 + Math.min(1.3, p) * 0.5).toFixed(2));
+    if (first) {
+      first = false; prev = d;
+      bx.forEach((b, k) => { b.style.transition = 'none'; b.style.setProperty('--s', mod(k - d, N) + 3); b.style.opacity = 0; });
+      void w.offsetWidth; w.classList.add('gdp-open');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        bx.forEach((b, k) => { const s = mod(k - d, N); b.style.transition = ''; b.style.setProperty('--s', s); b.style.opacity = op(s); walls(b, s * 0.09); });
+        setTimeout(() => bx.forEach((b, k) => { const s = mod(k - d, N); b.classList.add('open'); }), 500);
+        setTimeout(() => bx.forEach((b, k) => { const s = mod(k - prev, N); walls(b, s * 0.05); if (s > 2) b.classList.remove('open'); }), 3400);
+        setTimeout(() => w.classList.remove('gdp-open'), 2600);
+      }));
+      return;
+    }
+    bx.forEach((b, k) => {
+      const s = mod(k - d, N), wrapped = Math.floor((k - prev) / N) !== Math.floor((k - d) / N);
+      if (wrapped) { b.style.transition = 'none'; Array.prototype.forEach.call(b.children, c => { c.style.transition = 'none'; }); b.classList.remove('open'); b.style.opacity = 0; b.style.setProperty('--s', s); void b.offsetWidth; b.style.transition = ''; Array.prototype.forEach.call(b.children, c => { c.style.transition = ''; }); }
+      else b.style.setProperty('--s', s);
+      b.style.opacity = op(s); walls(b, 0);
+      b.classList.toggle('open', s <= 2);
+    });
+    prev = d;
+  };
+}
+
+function mfGdHyper(root) {
+  const bg = root;
+  if (!bg || root.getAttribute('data-fx') !== 'hypergrid' || bg.querySelector('.gdp')) return null;
+  const tall = (root.clientWidth || 1000) < (root.clientHeight || 700) * 0.9, C = tall ? 4 : 5, R = tall ? 5 : 4;
+  const w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('aria-hidden', 'true');
+  const face = '<i class="gdg-f"></i>'.repeat(6), base = [];
+  let h = '<div class="gdg" style="grid-template-columns:repeat(' + C + ',1fr);grid-template-rows:repeat(' + R + ',1fr)">';
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    const i = r * C + c, a0 = -18 + ((i * 7) % 5 - 2) * 2, b0 = 28 + ((i * 11) % 5 - 2) * 3, qx = (c - (C - 1) / 2) / ((C - 1) / 2), qy = (r - (R - 1) / 2) / ((R - 1) / 2);
+    base.push([a0, b0]);
+    h += '<div class="gdg-c t' + ((r + c) % 3) + '" style="opacity:' + ((r + c) % 2 ? 0.55 : 0.95) + ';--px:' + qx.toFixed(2) + ';--py:' + qy.toFixed(2) + ';--sx:' + (1 + Math.abs(qx) * 0.22).toFixed(2) + ';--sy:' + (1 + Math.abs(qy) * 0.22).toFixed(2) + '"><div class="gdg-k" style="--sc:.15;--o:0;--ax:' + a0 + 'deg;--ay:' + b0 + 'deg">' + face + '</div></div>';
   }
-  var w = document.createElement('div'); w.className = 'gdp gdl'; w.setAttribute('data-lights', '1'); w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '<div class="gdp-scrim"></div>';
-  var blobs = ov.querySelector(':scope > .gdx-blobs');
-  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
+  w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
+  mfGdDrvMount(root, w);
+  const grid = w.querySelector('.gdg'), ks = Array.prototype.slice.call(w.querySelectorAll('.gdg-k'));
+  const cx = (C - 1) / 2, cy = (R - 1) / 2, far = Math.hypot(cx, cy);
+  const shade = (k, a, b) => mfGdHyperShade(a, b).forEach((v, j) => k.children[j].style.setProperty('--sh', v));
+  ks.forEach((k, i) => { k.setAttribute('data-a', base[i][0]); k.setAttribute('data-b', base[i][1]); shade(k, base[i][0], base[i][1]); });
+  const delay = (i, pat) => {
+    const r = Math.floor(i / C), c = i % C, d = Math.hypot(c - cx, r - cy);
+    const v = pat === 0 ? d / far : pat === 1 ? c / (C - 1) : pat === 2 ? r / (R - 1) : pat === 3 ? 1 - c / (C - 1) : 1 - d / far;
+    return (v * 1.1).toFixed(2) + 's';
+  };
+  let first = true, prev = 0;
+  return function (d, p) {
+    grid.style.setProperty('--gx', (d % 2 ? 5 : -3) + 'deg');
+    grid.style.setProperty('--gy', ((d % 3) - 1) * 5 + 'deg');
+    if (first) {
+      first = false; prev = d;
+      ks.forEach((k, i) => k.style.setProperty('--dl', delay(i, 0)));
+      void w.offsetWidth;
+      requestAnimationFrame(() => requestAnimationFrame(() => ks.forEach(k => { k.style.setProperty('--sc', 1); k.style.setProperty('--o', 1); })));
+      return;
+    }
+    const dir = d >= prev ? 1 : -1, pat = d % 5, axisY = d % 2 === 1;
+    grid.classList.remove('pull'); void grid.offsetWidth; grid.classList.add('pull');
+    ks.forEach((k, i) => {
+      const r = Math.floor(i / C), c = i % C, sg = ((r + c) % 2 ? -1 : 1) * dir;
+      const a = parseFloat(k.getAttribute('data-a')), b = parseFloat(k.getAttribute('data-b'));
+      const na = axisY ? a : a + 90 * sg, nb = axisY ? b + 90 * sg : b;
+      k.setAttribute('data-a', na); k.setAttribute('data-b', nb);
+      k.style.setProperty('--dl', delay(i, pat));
+      k.style.setProperty('--ax', na + 'deg'); k.style.setProperty('--ay', nb + 'deg');
+      k.style.setProperty('--sc', 1); k.style.setProperty('--o', 1);
+      shade(k, na, nb);
+    });
+    prev = d;
+  };
+}
+
+function mfGdLights(root) {
+  const bg = root;
+  if (!bg || root.getAttribute('data-fx') !== 'lights' || bg.querySelector('.gdp')) return null;
+  const tall = (root.clientWidth || 1000) < (root.clientHeight || 700) * 0.9, C = tall ? 4 : 5, R = tall ? 5 : 4, N = C * R;
+  const w = document.createElement('div'); w.className = 'gdp gdl'; w.setAttribute('aria-hidden', 'true');
+  w.innerHTML = '<div class="gdl-core"></div>' + '<i class="gdl-o"></i>'.repeat(N) + '<div class="gdp-scrim"></div>';
+  mfGdDrvMount(root, w);
+  const core = w.querySelector('.gdl-core'), os = Array.prototype.slice.call(w.querySelectorAll('.gdl-o')), cols = ['var(--b1)', 'var(--b2)', 'var(--b3)'];
+  const place = (o, i) => {
+    const r = Math.floor(i / C), c = i % C, x = (c + 0.5 + (Math.random() - 0.5) * 0.7) / C * 100, y = (r + 0.5 + (Math.random() - 0.5) * 0.7) / R * 100;
+    o.style.left = x.toFixed(1) + '%'; o.style.top = y.toFixed(1) + '%';
+    const k = 13 + Math.random() * 17, f = 0.6 + k / 30 * 0.8;
+    o.style.setProperty('--d', k.toFixed(1) + 'cqmin');
+    o.style.setProperty('--c', cols[Math.floor(Math.random() * 3)]);
+    o.style.setProperty('--oo', (0.3 + Math.random() * 0.3).toFixed(2));
+    o.style.setProperty('--tx', (-(x - 50) * 0.8 * f).toFixed(1) + 'cqw'); o.style.setProperty('--ty', (-(y - 50) * 0.8 * f).toFixed(1) + 'cqh');
+    o.style.setProperty('--ox', ((x - 50) * 0.8 * f).toFixed(1) + 'cqw'); o.style.setProperty('--oy', ((y - 50) * 0.8 * f).toFixed(1) + 'cqh');
+  };
+  const cx = (C - 1) / 2, cy = (R - 1) / 2, far = Math.hypot(cx, cy);
+  const delay = (i, pat) => {
+    const r = Math.floor(i / C), c = i % C, d = Math.hypot(c - cx, r - cy);
+    const v = pat === 0 ? d / far : pat === 1 ? c / (C - 1) : pat === 2 ? r / (R - 1) : pat === 3 ? 1 - c / (C - 1) : 1 - d / far;
+    return Math.round(v * 900);
+  };
+  os.forEach(place);
+  let first = true;
+  return function (d, p) {
+    core.style.setProperty('--e', (0.1 + Math.min(1.3, p) * 0.3).toFixed(2)); core.style.setProperty('--cs', (0.8 + Math.min(1.3, p) * 0.5).toFixed(2));
+    if (first) {
+      first = false; void w.offsetWidth;
+      os.forEach((o, i) => { o.style.transitionDelay = (500 + delay(i, 0)) + 'ms'; });
+      requestAnimationFrame(() => requestAnimationFrame(() => os.forEach(o => o.classList.add('on'))));
+      return;
+    }
+    const pat = d % 5;
+    os.forEach((o, i) => {
+      const dl = delay(i, pat); clearTimeout(o._t);
+      o.style.transitionDelay = dl + 'ms';
+      o.classList.remove('on'); o.classList.add('out');
+      o._t = setTimeout(() => {
+        o.style.transition = 'none'; o.classList.remove('out'); place(o, i); void o.offsetWidth;
+        o.style.transition = ''; o.style.transitionDelay = '0ms';
+        o.classList.add('on');
+      }, 1600 + dl);
+    });
+  };
+}
+
+var MF_GD_DRIVERS = { passage: mfGdPassage, tesseract: mfGdTess, hypergrid: mfGdHyper, lights: mfGdLights };
+function mfGdDriverSync(ov) {
+  var fx = ov.getAttribute('data-fx'), mk = MF_GD_DRIVERS[fx];
+  if (ov._gdDrv && ov._gdFx === fx) return;
+  var old = ov.querySelector(':scope > .gdp'); if (old) old.remove();
+  ov._gdDrv = null; ov._gdFx = null; ov._gdKey = null;
+  ov.removeAttribute('data-sv'); ov.removeAttribute('data-arrive');
+  if (!mk) return;
+  ov._gdDrv = mk(ov); ov._gdFx = fx;
+}
+// Called at the end of mfGdRender(): moves the background once per question (or once for the Thank you screen), never on a plain re-render.
+function mfGdDriverMove(ov, i, n, done) {
+  if (!ov._gdDrv) return;
+  var key = (done ? 'd' : 'q') + i;
+  if (ov._gdKey === key) return;
+  ov._gdKey = key;
+  ov.setAttribute('data-sv', done ? '0' : String(i % 5));
+  if (done) ov.setAttribute('data-arrive', '1'); else ov.removeAttribute('data-arrive');
+  ov._gdDrv(done ? n + 1 : i, done ? 1.25 : (n ? i / n : 0));
 }
 
 var MF_TPL_FX_LABEL = { aurora: 'Aurora glow', glass: 'Glass wall', stars: 'Twinkling stars', bubbles: 'Rising bubbles', snow: 'Falling snow', rain: 'Rain', grid: 'Moving grid', dots: 'Dot sheet', beams: 'Light beams', waves: 'Rolling waves', sweep: 'Light sweep', confetti: 'Confetti', pulse: 'Soft pulse', embers: 'Rising embers', fireflies: 'Fireflies', ripple: 'Ripples', petals: 'Falling petals', diamonds: 'Diamond lattice', stripes: 'Moving stripes', scan: 'Scan lines', bokeh: 'Bokeh lights',

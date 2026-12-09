@@ -104,6 +104,8 @@ function mfGdRender() {
     if (!saved) return;
     const im = new Image(); im.onload = () => c.getContext('2d').drawImage(im, 0, 0); im.src = saved;
   });
+  // The look's moving background (door frames, boxes, cubes, lights) moves once per question, exactly like the published form.
+  if (typeof mfGdDriverMove === 'function') mfGdDriverMove(ov, i, n, mfGd.done);
 }
 
 function mfGdEmpty(v) { return v == null || v === '' || v === false; }
