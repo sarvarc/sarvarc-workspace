@@ -36,7 +36,11 @@ var MF_TEMPLATES = [
   {"id":"chalk","name":"Chalkboard","c1":"#0f2e28","c2":"#1d4c3e","fx":"chalk","tr":"fade","k1":"rgba(255,255,255,.07)","k2":"rgba(247,224,122,.12)","bl":"none","bs":1,"b1":"#f7e07a","b2":"#ffb4c6","b3":"#9fd8ff","sk":"d","fixed":1,"fn":"Caveat+Brush&family=Patrick+Hand"},
   {"id":"popquiz","name":"Pop Quiz","c1":"#fff3d1","c2":"#ffe2a3","fx":"paper","tr":"up","k1":"rgba(255,150,100,.26)","k2":"rgba(255,255,255,.6)","bl":"none","bs":1,"b1":"#ff4d3d","b2":"#3a5bff","b3":"#ffe14d","sk":"l","fixed":1,"fn":"Fraunces:wght@700;900"},
   {"id":"comic","name":"Comic Pop","c1":"#ffd60a","c2":"#ffbe0b","fx":"halftone","tr":"pop","k1":"rgba(255,59,48,.25)","k2":"rgba(26,107,255,.22)","bl":"none","bs":1,"b1":"#ff3b30","b2":"#1a6bff","b3":"#ffffff","sk":"l","fixed":1,"fn":"Bangers"},
-{"id":"cinema","name":"Cinematic","c1":"#070a1a","c2":"#1d2766","fx":"fold","tr":"assemble","k1":"rgba(124,140,255,.22)","k2":"rgba(53,224,194,.16)","bl":"none","bs":1,"b1":"#7c8cff","b2":"#35e0c2","b3":"#ff7ad9"}
+{"id":"cinema","name":"Cinematic","c1":"#070a1a","c2":"#1d2766","fx":"fold","tr":"assemble","k1":"rgba(124,140,255,.22)","k2":"rgba(53,224,194,.16)","bl":"none","bs":1,"b1":"#7c8cff","b2":"#35e0c2","b3":"#ff7ad9"},
+{"id":"thresh","name":"Threshold","c1":"#05070c","c2":"#16202f","fx":"passage","tr":"enter","k1":"rgba(127,178,255,.16)","k2":"rgba(232,196,138,.12)","bl":"none","bs":1,"b1":"#7fb2ff","b2":"#e8c48a","b3":"#b9c6d8"},
+{"id":"tess","name":"Tesseract","c1":"#060814","c2":"#1a1f4d","fx":"tesseract","tr":"enter","k1":"rgba(109,139,255,.18)","k2":"rgba(94,224,208,.12)","bl":"none","bs":1,"b1":"#6d8bff","b2":"#ffb86b","b3":"#5ee0d0"},
+{"id":"hyper","name":"Hypercube Wall","c1":"#0d0b1f","c2":"#2a2150","fx":"hypergrid","tr":"enter","k1":"rgba(125,162,255,.16)","k2":"rgba(255,159,189,.14)","bl":"none","bs":1,"b1":"#7da2ff","b2":"#ff9fbd","b3":"#ffd27a"},
+{"id":"dream","name":"Dream Lights","c1":"#0c0a1e","c2":"#231c4a","fx":"lights","tr":"enter","k1":"rgba(143,176,255,.16)","k2":"rgba(255,159,196,.14)","bl":"none","bs":1,"b1":"#8fb0ff","b2":"#ff9fc4","b3":"#ffd69a"}
 ];
 
 function mfTplGet(id) { return MF_TEMPLATES.find(function (t) { return t.id === id; }) || null; }
@@ -108,6 +112,10 @@ function mfGdTplApply(ov, f) {
   ov.style.setProperty('--gd1', t.c1); ov.style.setProperty('--gd2', t.c2);
   ov.style.setProperty('--fx1', t.k1); ov.style.setProperty('--fx2', t.k2);
   mfGdFoldSync(ov);
+  mfGdPassSync(ov);
+  mfGdTessSync(ov);
+  mfGdHyperSync(ov);
+  mfGdLightsSync(ov);
 }
 
 // Cinematic (fx = fold): the same unfolding 3D boxes the published form shows, so Live Preview matches.
@@ -130,8 +138,71 @@ function mfGdFoldSync(ov) {
   if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
 }
 
+// Threshold (fx = passage): the same door frames, standing still, so Live Preview matches the look. Built once, removed for any other look.
+function mfGdPassSync(ov) {
+  var has = ov.querySelector(':scope > .gdp');
+  if (ov.getAttribute('data-fx') !== 'passage') { if (has) has.remove(); return; }
+  if (has) return;
+  var h = '<div class="gdp-rig"><div class="gdp-end" style="--e:.5"></div>';
+  for (var k = 0; k < 6; k++) h += '<div class="gdp-f" style="--s:' + k + ';opacity:' + (k === 0 ? 0 : Math.max(0, 1 - (k - 1) * 0.15)) + '"></div>';
+  var w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
+  var blobs = ov.querySelector(':scope > .gdx-blobs');
+  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
+}
+
+// Tesseract (fx = tesseract): the same boxes, closed and standing still, so Live Preview matches the look.
+function mfGdTessSync(ov) {
+  var has = ov.querySelector(':scope > .gdp[data-tess]');
+  if (ov.getAttribute('data-fx') !== 'tesseract') { if (has) has.remove(); return; }
+  if (has) return;
+  var h = '<div class="gdp-rig"><div class="gdp-end" style="--e:.5"></div>';
+  for (var k = 0; k < 8; k++) h += '<div class="gdt-b" style="--tc:var(--b' + (k % 3 + 1) + ');--s:' + k + ';opacity:' + (k === 0 ? 0 : Math.max(0, 1 - (k - 1) * 0.1)) + '"><i class="gdt-w t"></i><i class="gdt-w b"></i><i class="gdt-w l"></i><i class="gdt-w r"></i></div>';
+  var w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('data-tess', '1'); w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
+  var blobs = ov.querySelector(':scope > .gdx-blobs');
+  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
+}
+
+// Hypercube Wall (fx = hypergrid): the same 20 solid cubes, standing still and lit from the top left, so Live Preview matches the look.
+function mfGdHyperShade(ax, ay) {
+  var ra = ax * Math.PI / 180, rb = ay * Math.PI / 180, L = [-0.45, -0.75, 0.5], m = Math.sqrt(0.2025 + 0.5625 + 0.25);
+  return [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 1, 0]].map(function (n) {
+    var x1 = n[0] * Math.cos(rb) + n[2] * Math.sin(rb), z1 = -n[0] * Math.sin(rb) + n[2] * Math.cos(rb);
+    var y2 = n[1] * Math.cos(ra) - z1 * Math.sin(ra), z2 = n[1] * Math.sin(ra) + z1 * Math.cos(ra);
+    return +(0.62 + 0.38 * Math.max(0, (x1 * L[0] + y2 * L[1] + z2 * L[2]) / m)).toFixed(2);
+  });
+}
+function mfGdHyperSync(ov) {
+  var has = ov.querySelector(':scope > .gdp[data-hyper]');
+  if (ov.getAttribute('data-fx') !== 'hypergrid') { if (has) has.remove(); return; }
+  if (has) return;
+  var h = '<div class="gdg" style="grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr)">';
+  for (var r = 0; r < 4; r++) for (var c = 0; c < 5; c++) {
+    var i = r * 5 + c, a0 = -18 + ((i * 7) % 5 - 2) * 2, b0 = 28 + ((i * 11) % 5 - 2) * 3, sh = mfGdHyperShade(a0, b0), f = '';
+    for (var q = 0; q < 6; q++) f += '<i class="gdg-f" style="--sh:' + sh[q] + '"></i>';
+    h += '<div class="gdg-c t' + ((r + c) % 3) + '"><div class="gdg-k" style="--ax:' + a0 + 'deg;--ay:' + b0 + 'deg">' + f + '</div></div>';
+  }
+  var w = document.createElement('div'); w.className = 'gdp'; w.setAttribute('data-hyper', '1'); w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '</div><div class="gdp-scrim"></div>';
+  var blobs = ov.querySelector(':scope > .gdx-blobs');
+  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
+}
+
+// Dream Lights (fx = lights): the same soft lights, standing still, so Live Preview matches the look.
+function mfGdLightsSync(ov) {
+  var has = ov.querySelector(':scope > .gdp[data-lights]');
+  if (ov.getAttribute('data-fx') !== 'lights') { if (has) has.remove(); return; }
+  if (has) return;
+  var h = '<div class="gdl-core" style="--e:.2"></div>', cols = ['var(--b1)', 'var(--b2)', 'var(--b3)'];
+  for (var r = 0; r < 4; r++) for (var c = 0; c < 5; c++) {
+    var i = r * 5 + c, x = (c + 0.5 + (((i * 7) % 5) - 2) * 0.12) / 5 * 100, y = (r + 0.5 + (((i * 11) % 5) - 2) * 0.12) / 4 * 100;
+    h += '<i class="gdl-o on" style="left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%;--d:' + (14 + (i * 5) % 14) + 'cqmin;--c:' + cols[(r + c) % 3] + ';--oo:' + (0.3 + ((i * 3) % 4) * 0.08).toFixed(2) + '"></i>';
+  }
+  var w = document.createElement('div'); w.className = 'gdp gdl'; w.setAttribute('data-lights', '1'); w.setAttribute('aria-hidden', 'true'); w.innerHTML = h + '<div class="gdp-scrim"></div>';
+  var blobs = ov.querySelector(':scope > .gdx-blobs');
+  if (blobs && blobs.nextSibling) ov.insertBefore(w, blobs.nextSibling); else ov.insertBefore(w, ov.firstChild);
+}
+
 var MF_TPL_FX_LABEL = { aurora: 'Aurora glow', glass: 'Glass wall', stars: 'Twinkling stars', bubbles: 'Rising bubbles', snow: 'Falling snow', rain: 'Rain', grid: 'Moving grid', dots: 'Dot sheet', beams: 'Light beams', waves: 'Rolling waves', sweep: 'Light sweep', confetti: 'Confetti', pulse: 'Soft pulse', embers: 'Rising embers', fireflies: 'Fireflies', ripple: 'Ripples', petals: 'Falling petals', diamonds: 'Diamond lattice', stripes: 'Moving stripes', scan: 'Scan lines', bokeh: 'Bokeh lights',
-  pixels: 'Pixel stars', chalk: 'Chalk doodles and dust', paper: 'Notebook page and doodles', halftone: 'Comic print dots' };
+  pixels: 'Pixel stars', chalk: 'Chalk doodles and dust', paper: 'Notebook page and doodles', halftone: 'Comic print dots', passage: 'Walk-through door frames', tesseract: 'Unfolding boxes you walk through', hypergrid: 'Wall of 20 solid turning cubes', lights: 'Soft lights blooming out of the dark' };
 var MF_TPL_BL_LABEL = { soft: 'dreamy glows', morph: 'morphing blobs', orbit: 'orbiting blobs', ring: 'glowing rings', float: 'floating orbs', none: '' };
 // "dreamy glows + aurora glow" for the mood looks, just the effect for the quiz and fun ones.
 var MF_TPL_SP_SUB = { sc: 'Split screen, product stage', sl: 'Split screen, slats flip to reveal, follows logo colours', ar: 'Split screen, arch gallery, follows logo colours' };
