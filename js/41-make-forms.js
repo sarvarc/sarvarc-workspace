@@ -125,6 +125,64 @@ function mfPersist() {
 // editor shows it as live again instead of "Publish", then kick off a silent
 // sync so any response collected while the link was locally lost shows up
 // immediately — the person shouldn't have to notice anything went wrong.
+// Cloud relink (supabase/19-form-local-id.sql). The publish registry above lives in ONE browser, so on
+// another device (or after clearing browser data) a live form could look unpublished and the tracker
+// could not find its numbers. The published row remembers local_id = this form's id (and its share
+// link), so we can find it again by owner. Returns true when any form was relinked.
+async function mfRelinkFromCloud() {
+  if (typeof sarvarcSupabase === 'undefined' || !sarvarcSupabase || !sarvarcSupabase.auth) return false;
+  const loose = mfState.forms.filter(function (f) { return !f.publishedId; });
+  const linked = mfState.forms.filter(function (f) { return !!f.publishedId; });
+  if (!loose.length && !linked.length) return false;
+  let user = null;
+  try { const r = await sarvarcSupabase.auth.getUser(); user = r && r.data && r.data.user; } catch (e) {}
+  if (!user) return false;
+  let relinked = false;
+
+  if (loose.length) {
+    const rows = [];
+    try {
+      const r1 = await sarvarcSupabase.from('forms').select('id, share_slug, local_id, expires_at')
+        .eq('owner_id', user.id).in('local_id', loose.map(function (f) { return f.id; }));
+      if (!r1.error && r1.data) r1.data.forEach(function (x) { rows.push(x); });
+    } catch (e) {}
+    const slugs = loose.map(function (f) { return f.shareSlug; }).filter(Boolean);
+    if (slugs.length) {
+      try {
+        const r2 = await sarvarcSupabase.from('forms').select('id, share_slug, expires_at')
+          .eq('owner_id', user.id).in('share_slug', slugs);
+        if (!r2.error && r2.data) r2.data.forEach(function (x) { rows.push(x); });
+      } catch (e) {}
+    }
+    loose.forEach(function (f) {
+      const row = rows.find(function (x) { return x.local_id === f.id; }) ||
+        (f.shareSlug ? rows.find(function (x) { return x.share_slug === f.shareSlug; }) : null);
+      if (!row) return;
+      f.publishedId = row.id;
+      f.shareSlug = row.share_slug;
+      f.publishedAt = f.publishedAt || Date.now();
+      if (row.expires_at) f.expiresAt = Date.parse(row.expires_at) || f.expiresAt;
+      mfRegisterPublish(f.id, { publishedId: f.publishedId, shareSlug: f.shareSlug, publishedAt: f.publishedAt, expiresAt: f.expiresAt || null });
+      relinked = true;
+    });
+  }
+
+  // Forms published before local_id existed: stamp them once, from the device that still has the link.
+  const reg = mfGetPublishRegistry();
+  for (const f of linked) {
+    if (reg[f.id] && reg[f.id].stamped) continue;
+    try {
+      const r = await sarvarcSupabase.from('forms').update({ local_id: f.id })
+        .eq('id', f.publishedId).eq('owner_id', user.id).is('local_id', null);
+      if (r.error) { if (/local_id/i.test(r.error.message || '')) break; continue; }
+      const now = mfGetPublishRegistry();
+      now[f.id] = Object.assign({ publishedId: f.publishedId, shareSlug: f.shareSlug, publishedAt: f.publishedAt || Date.now() }, now[f.id] || {}, { stamped: true });
+      try { localStorage.setItem(MF_PUBLISH_REGISTRY_KEY, JSON.stringify(now)); } catch (e) {}
+    } catch (e) {}
+  }
+  return relinked;
+}
+
 async function mfReconcilePublishState() {
   let relinkedAny = false;
   mfState.forms.forEach(function (f) {
@@ -137,6 +195,7 @@ async function mfReconcilePublishState() {
     if (reg.expiresAt !== undefined) f.expiresAt = reg.expiresAt;
     relinkedAny = true;
   });
+  try { if (await mfRelinkFromCloud()) relinkedAny = true; } catch (e) {}
   if (relinkedAny) {
     mfPersist();
     if (typeof mfRenderFormsGrid === 'function') mfRenderFormsGrid();
@@ -2687,6 +2746,8 @@ async function mfPublishForm() {
 
     const payload = {
       owner_id: user.id,
+      // The id of the local form, so any device can find this live form again (supabase/19-form-local-id.sql).
+      local_id: f.id,
       title: f.title || 'Untitled Form',
       description: f.desc || '',
       fields: f.fields || [],
@@ -2752,6 +2813,11 @@ async function mfPublishForm() {
     // A database that has not run supabase/11-form-style.sql yet has no form_style
     // column. Publishing still works, in Standard style.
     f.needsLongLink = false;
+    // A database that has not run supabase/19-form-local-id.sql yet has no local_id column. Publishing still works.
+    if (res.error && /local_id/i.test(res.error.message || '')) {
+      delete payload.local_id;
+      res = await mfWrite(payload);
+    }
     if (res.error && /tpl_adapt|tpl_anim/i.test(res.error.message || '')) {
       delete payload.tpl_adapt; delete payload.tpl_anim;
       f.needsLongLink = true;   // the database cannot store these two switches yet, so the link carries them
@@ -5748,6 +5814,7 @@ mfRenderFormsGrid();
 if (typeof mfReconcilePublishState === 'function') mfReconcilePublishState();
 
 window.mfReconcilePublishState = mfReconcilePublishState;
+window.mfRelinkFromCloud = mfRelinkFromCloud;
 
 // ─── RESPONSES: initials circle row + collapsible side panels ───
 var mfRespCirclesAll = false;
