@@ -1068,29 +1068,12 @@ async function smSaveSession(name, forcedId) {
     tx.onerror = () => reject(tx.error);
   });
   smNotifyOtherTabs('save', rec.id);
-  // Best-effort mirror to Google Drive (see GOOGLE DRIVE SYNC block near the
-  // auth code). Fire-and-forget: if this fails or the user isn't Drive-
-  // connected, the local save above already succeeded and is unaffected.
-  try {
-    if (typeof sarvarcDriveAvailable === 'function' && await sarvarcDriveAvailable()) {
-      const driveFileId = await sarvarcDriveSaveSession(rec);
-      rec.driveFileId = driveFileId;
-      window.sarvarcLastDriveMirror = { ok: true, at: Date.now() };
-      const db2 = await idbKvOpen();
-      await new Promise((resolve) => {
-        const tx = db2.transaction('sessions', 'readwrite');
-        tx.objectStore('sessions').put(rec);
-        tx.oncomplete = resolve;
-        tx.onerror = () => resolve();
-      });
-    }
-  } catch (e) {
-    console.warn('[Sessions] Drive mirror save skipped', e);
-    window.sarvarcLastDriveMirror = { ok: false, at: Date.now() };
-    if (ownerEmail && typeof toast === 'function') {
-      toast('Saved on this device. Couldn\u2019t sync to your account yet \u2014 it\u2019ll retry next time you sign in.', 'info');
-    }
-  }
+  // Mirror to Google Drive (see js/109-drive-reliable-save.js). The local save
+  // above is already done and never depends on this. The upload runs in the
+  // background with automatic retries, and the card shows Synced / Uploading /
+  // Not synced, so a failed upload is visible and gets retried instead of
+  // being silently dropped.
+  if (typeof sarvarcDriveMirror === 'function') sarvarcDriveMirror(rec).catch(() => {});
   return rec;
 }
 
@@ -1135,34 +1118,9 @@ async function smUpdateSessionSnapshot(id) {
     tx.onerror = () => reject(tx.error);
   });
   smNotifyOtherTabs('update', id);
-  // Best-effort mirror of the refreshed name/content to Drive (see GOOGLE
-  // DRIVE SYNC block near the auth code). Without this, re-saving an
-  // already-linked session via "Save Your Workflow" would only update the
-  // local copy — the Drive copy would stay frozen at whatever it was when
-  // the session was first created, including its original name. Fire-and-
-  // forget — any failure leaves the local update above completely unaffected.
-  try {
-    if (typeof sarvarcDriveAvailable === 'function' && await sarvarcDriveAvailable()) {
-      const driveFileId = await sarvarcDriveSaveSession(rec);
-      window.sarvarcLastDriveMirror = { ok: true, at: Date.now() };
-      if (!rec.driveFileId) {
-        rec.driveFileId = driveFileId;
-        const db2 = await idbKvOpen();
-        await new Promise((resolve2) => {
-          const tx2 = db2.transaction('sessions', 'readwrite');
-          tx2.objectStore('sessions').put(rec);
-          tx2.oncomplete = resolve2;
-          tx2.onerror = () => resolve2();
-        });
-      }
-    }
-  } catch (e) {
-    console.warn('[Sessions] Drive mirror update skipped', e);
-    window.sarvarcLastDriveMirror = { ok: false, at: Date.now() };
-    if (existing.ownerEmail && typeof toast === 'function') {
-      toast('Saved on this device. Couldn\u2019t sync to your account yet \u2014 it\u2019ll retry next time you sign in.', 'info');
-    }
-  }
+  // Mirror the refreshed name/content to Drive (see js/109-drive-reliable-save.js):
+  // background upload with automatic retries and a visible sync badge.
+  if (typeof sarvarcDriveMirror === 'function') sarvarcDriveMirror(rec).catch(() => {});
   return rec;
 }
 
@@ -1210,28 +1168,8 @@ async function smRenameSession(id, newName) {
     tx.oncomplete = () => resolve(updated);
     tx.onerror = () => reject(tx.error);
   });
-  // Best-effort mirror of the new name to Drive (see GOOGLE DRIVE SYNC block
-  // near the auth code). Without this, a rename made here never reaches the
-  // Drive copy, so pulling this session down on another device restores the
-  // OLD name. Fire-and-forget — any failure leaves the local rename above
-  // (already saved) completely unaffected.
-  if (rec) {
-    try {
-      if (typeof sarvarcDriveAvailable === 'function' && await sarvarcDriveAvailable()) {
-        const driveFileId = await sarvarcDriveSaveSession(rec);
-        if (!rec.driveFileId) {
-          rec.driveFileId = driveFileId;
-          const db2 = await idbKvOpen();
-          await new Promise((resolve2) => {
-            const tx2 = db2.transaction('sessions', 'readwrite');
-            tx2.objectStore('sessions').put(rec);
-            tx2.oncomplete = resolve2;
-            tx2.onerror = () => resolve2();
-          });
-        }
-      }
-    } catch (e) { console.warn('[Sessions] Drive mirror rename skipped', e); }
-  }
+  // Mirror the new name to Drive so other devices get the new name too.
+  if (rec && typeof sarvarcDriveMirror === 'function') sarvarcDriveMirror(rec).catch(() => {});
   return rec;
 }
 
@@ -1924,6 +1862,8 @@ async function smRenderList() {
 
     const modCount = smPresentModules(s.snapshot).length;
     const modLabel = modCount + (modCount === 1 ? ' module' : ' modules');
+    const driveBadgeHtml = (typeof sarvarcDriveBadgeHtml === 'function') ? sarvarcDriveBadgeHtml(s.id) : '';
+    const driveBadge = driveBadgeHtml ? '<i></i>' + driveBadgeHtml : '';
     return '<div class="sm-session-row' + (isLocked ? ' sm-session-locked' : '') + '" data-id="' + s.id + '" data-name="' + searchName + '" data-team="' + (s.teamId ? '1' : '0') + '">' +
         '<div class="sm-session-thumb"' + thumbColorStyle + '>' + thumbInner +
           ((lockBadge || teamBadge) ? '<div class="sm-session-badges">' + lockBadge + teamBadge + '</div>' : '') +
@@ -1932,7 +1872,7 @@ async function smRenderList() {
           (isLocked
             ? '<span class="sm-session-name" style="cursor:not-allowed" onclick="smShowLockedMessage(\'' + String(s.ownerEmail).replace(/'/g, "\\'") + '\')">' + safeName + '</span>'
             : '<input class="sm-session-name" value="' + safeName + '" onchange="smOnRenameInput(\'' + s.id + '\', this.value)" title="Click to rename" aria-label="Session name">') +
-          '<div class="sm-session-meta" title="Saved ' + timeStr + '">' + dateStr + '<i></i>' + smFormatBytes(s.size) + '<i></i>' + modLabel + '</div>' +
+          '<div class="sm-session-meta" title="Saved ' + timeStr + '">' + dateStr + '<i></i>' + smFormatBytes(s.size) + '<i></i>' + modLabel + driveBadge + '</div>' +
           '<div class="sm-mod-row">' + smModuleChecksHtml(s.id, s.snapshot) + '</div>' +
         '</div>' +
         actionsHtml +
@@ -2226,6 +2166,11 @@ function smRenderDriveStatusPanel() {
     sub.textContent = 'Last synced ' + agoText;
   } else {
     sub.textContent = status.state === 'checking' ? '—' : 'No sync yet';
+  }
+  // Sessions saved here but not on Drive yet (uploading, or waiting to retry).
+  const pc = (typeof sarvarcDrivePendingCount === 'function') ? sarvarcDrivePendingCount() : 0;
+  if (pc > 0 && status.state !== 'not_connected' && status.state !== 'offline') {
+    sub.textContent = pc + (pc === 1 ? ' session' : ' sessions') + ' not on Drive yet, uploading automatically';
   }
 }
 

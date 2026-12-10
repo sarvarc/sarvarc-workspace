@@ -425,6 +425,15 @@
     return res;
   }
 
+  // Used by the reliable uploader (109): Google rejected this pass, so forget
+  // it, get a new one from the backend and hand it back.
+  async function sarvarcDriveRenewAfter401(badToken) {
+    sarvarcDriveRejectedToken = badToken;
+    sarvarcDriveClearCachedToken();
+    sarvarcDriveServerBlockedUntil = 0;
+    return await sarvarcDriveGetToken();
+  }
+
   async function sarvarcDriveEnsureFolder() {
     if (sarvarcDriveFolderId) return sarvarcDriveFolderId;
     const q = encodeURIComponent(
@@ -448,53 +457,9 @@
     return sarvarcDriveFolderId;
   }
 
-  // Create-or-update a session record as one JSON file in the app's Drive
-  // folder. rec.driveFileId (if already known) is passed in so repeat saves
-  // of the same session update the same Drive file instead of duplicating it.
-  async function sarvarcDriveSaveSession(rec) {
-    const folderId = await sarvarcDriveEnsureFolder();
-    const isUpdate = !!rec.driveFileId;
-    const metadata = isUpdate
-      ? { appProperties: { sarvarcSessionId: rec.id, sarvarcSessionName: rec.name } }
-      : { name: rec.id + '.json', parents: [folderId],
-          appProperties: { sarvarcSessionId: rec.id, sarvarcSessionName: rec.name } };
-    const token = await sarvarcDriveGetToken();
-    if (!token) throw new Error('NO_DRIVE_TOKEN');
-    // Resumable upload, not multipart. Drive's uploadType=multipart endpoint
-    // (what this used to call) is documented as good for small files only —
-    // 5MB or less per request. A session record easily clears 5MB once it
-    // has any real attachments in it (see MAKE FORMS ATTACHMENTS), and this
-    // whole call is wrapped in a try/catch by the caller, so a failure here
-    // was invisible: the session would keep saving fine to THIS device's
-    // IndexedDB while its Drive mirror silently stopped updating — meaning
-    // signing in elsewhere (or after local storage was cleared) would pull
-    // back an old, smaller snapshot missing whatever was added since.
-    // Resumable upload has no such size ceiling, so this now handles small
-    // and large sessions the same way.
-    const startUrl = isUpdate
-      ? `https://www.googleapis.com/upload/drive/v3/files/${rec.driveFileId}?uploadType=resumable`
-      : `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable`;
-    const startRes = await fetch(startUrl, {
-      method: isUpdate ? 'PATCH' : 'POST',
-      headers: {
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json; charset=UTF-8',
-        'X-Upload-Content-Type': 'application/json'
-      },
-      body: JSON.stringify(metadata)
-    });
-    if (!startRes.ok) throw new Error('DRIVE_SAVE_START_' + startRes.status);
-    const uploadUrl = startRes.headers.get('Location');
-    if (!uploadUrl) throw new Error('DRIVE_SAVE_NO_UPLOAD_URL');
-    const putRes = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rec)
-    });
-    if (!putRes.ok) throw new Error('DRIVE_SAVE_' + putRes.status);
-    const data = await putRes.json();
-    return data.id;
-  }
+  // sarvarcDriveSaveSession(rec) now lives in js/109-drive-reliable-save.js
+  // (chunked, resumable, retried upload that also finds an existing Drive file
+  // for the session instead of creating a duplicate).
 
   // Lists session files currently in the app's Drive folder — this is what
   // makes saved files "follow the login": whichever Google account is
@@ -599,22 +564,8 @@
       ]);
       let pulledAny = false;
       for (const ds of driveSessions) {
-        const existing = await new Promise((resolve) => {
-          const tx = db.transaction('sessions', 'readonly');
-          const req = tx.objectStore('sessions').get(ds.id);
-          req.onsuccess = () => resolve(req.result || null);
-          req.onerror = () => resolve(null);
-        });
-        if (existing) continue; // already local — local copy wins, no overwrite
         try {
-          const full = await sarvarcDriveLoadSession(ds.driveFileId);
-          await new Promise((resolve, reject) => {
-            const tx = db.transaction('sessions', 'readwrite');
-            tx.objectStore('sessions').put(full);
-            tx.oncomplete = resolve;
-            tx.onerror = () => reject(tx.error);
-          });
-          pulledAny = true;
+          if (await sarvarcDriveApplyRemote(ds, db)) pulledAny = true;
         } catch (e) { console.warn('[Drive sync] could not pull session', ds.id, e); }
       }
       // The SIGNED_IN auth event already re-renders the Saved Sessions list
@@ -638,6 +589,7 @@
       // through to the real "No saved sessions yet" message.
       window.sarvarcDriveSyncPending = false;
       if (document.getElementById('smSessionList') && typeof smRenderList === 'function') smRenderList();
+      if (typeof sarvarcDriveFlushPending === 'function') setTimeout(function () { sarvarcDriveFlushPending(); }, 0);
     }
   }
 
@@ -684,22 +636,8 @@
           ]);
           let pulledAny = false;
           for (const ds of driveSessions) {
-            const existing = await new Promise((resolve) => {
-              const tx = db.transaction('sessions', 'readonly');
-              const req = tx.objectStore('sessions').get(ds.id);
-              req.onsuccess = () => resolve(req.result || null);
-              req.onerror = () => resolve(null);
-            });
-            if (existing) continue; // already local — local copy wins, no overwrite
             try {
-              const full = await sarvarcDriveLoadSession(ds.driveFileId);
-              await new Promise((resolve, reject) => {
-                const tx = db.transaction('sessions', 'readwrite');
-                tx.objectStore('sessions').put(full);
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error);
-              });
-              pulledAny = true;
+              if (await sarvarcDriveApplyRemote(ds, db)) pulledAny = true;
             } catch (e) { console.warn('[Drive sync] could not pull session', ds.id, e); }
           }
           if (pulledAny && document.getElementById('smSessionList') && typeof smRenderList === 'function') {
@@ -716,6 +654,7 @@
     } finally {
       window.sarvarcDriveSyncPending = false;
       if (document.getElementById('smSessionList') && typeof smRenderList === 'function') smRenderList();
+      if (typeof sarvarcDriveFlushPending === 'function') setTimeout(function () { sarvarcDriveFlushPending(); }, 0);
     }
   }
 
@@ -728,37 +667,7 @@
   // before the person even opens PC B. Same "never blocks, never breaks
   // local data" guarantee as the rest of this file.
   async function sarvarcDriveSyncUp() {
-    try {
-      if (!(await sarvarcDriveAvailable())) return;
-      const db = await idbKvOpen();
-      const local = await new Promise((resolve, reject) => {
-        const tx = db.transaction('sessions', 'readonly');
-        const req = tx.objectStore('sessions').getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => reject(req.error);
-      });
-      const pending = local.filter(function (rec) {
-        return rec && rec.ownerEmail && !rec.driveFileId;
-      });
-      let pushedAny = false;
-      for (const rec of pending) {
-        try {
-          const driveFileId = await sarvarcDriveSaveSession(rec);
-          if (driveFileId) {
-            rec.driveFileId = driveFileId;
-            await new Promise((resolve) => {
-              const tx = db.transaction('sessions', 'readwrite');
-              tx.objectStore('sessions').put(rec);
-              tx.oncomplete = resolve;
-              tx.onerror = () => resolve();
-            });
-            pushedAny = true;
-          }
-        } catch (e) { console.warn('[Drive sync] could not push pending session', rec.id, e); }
-      }
-      if (pushedAny) {
-        if (typeof toast === 'function') toast('Caught up ' + pending.length + ' session(s) to your account.', 'success');
-        if (document.getElementById('smSessionList') && typeof smRenderList === 'function') smRenderList();
-      }
-    } catch (e) { console.warn('[Drive sync up] skipped', e); }
+    // Superseded by the flush in js/109: uploads every session that is not
+    // yet synced (not only ones missing a driveFileId) with retries.
+    if (typeof sarvarcDriveFlushPending === 'function') await sarvarcDriveFlushPending();
   }
