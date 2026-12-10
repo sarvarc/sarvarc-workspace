@@ -3447,6 +3447,7 @@ function mfRenderResponsesList() {
   if (badge) { badge.style.display = all.length ? 'inline-block' : 'none'; badge.textContent = all.length; }
   mfRenderSyncStatus();
   mfRenderRespStats(f, all);
+  if (typeof window.mfAfterResponsesRender === 'function') { try { window.mfAfterResponsesRender(); } catch (e) { console.warn('tracker', e); } }
   mfRenderRespFilters(f, all);
 
   const shown = byTime.filter(r => {

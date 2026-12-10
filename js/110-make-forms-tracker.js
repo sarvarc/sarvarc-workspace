@@ -80,6 +80,6 @@
     catch (e) { delete cache[id]; if (box.dataset.id === id) draw(box, f, [], true); }
   }
 
-  const original = window.mfRenderResponsesList;
-  window.mfRenderResponsesList = function () { const out = original.apply(this, arguments); render(); return out; };
+  // mfRenderResponsesList is private to the Make Forms IIFE, so it calls this hook after drawing the Responses tab.
+  window.mfAfterResponsesRender = render;
 })();
