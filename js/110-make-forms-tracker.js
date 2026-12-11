@@ -2,7 +2,7 @@
 // Data: supabase/18-form-tracker.sql (form_events). Drawn by the hook window.mfAfterResponsesRender,
 // which js/41-make-forms.js calls every time the Responses tab is drawn.
 (function () {
-  const NAMES = { instagram: 'Instagram', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', facebook: 'Facebook', x: 'X', youtube: 'YouTube', search: 'Search', other: 'Other sites', direct: 'Direct or unknown' };
+  const NAMES = { instagram: 'Instagram', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', facebook: 'Facebook', x: 'X', youtube: 'YouTube', reddit: 'Reddit', telegram: 'Telegram', search: 'Search', other: 'Other sites', direct: 'Direct or unknown' };
 
   // Same artwork as the social icons on the published form, plus Facebook, Other and Direct.
   const ICON = {
@@ -12,6 +12,8 @@
     facebook: '<svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="#1877F2"/><path d="M13.3 20v-6.6h2.2l.35-2.6H13.3V9.15c0-.75.2-1.25 1.3-1.25h1.4V5.6c-.25-.03-1.07-.1-2.03-.1-2 0-3.37 1.22-3.37 3.45v1.85H8.3v2.6h2.3V20Z" fill="#fff"/></svg>',
     x: '<svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="#0B0B0F"/><path d="M7 7l10 10M17 7L7 17" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
     youtube: '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="5.5" width="20" height="13" rx="4.2" fill="#FF0000"/><path d="M10.4 9.4v5.2l4.6-2.6Z" fill="#fff"/></svg>',
+    reddit: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9.5" fill="#FF4500"/><ellipse cx="12" cy="13.8" rx="5.6" ry="3.9" fill="#fff"/><circle cx="9.8" cy="13.2" r="1" fill="#FF4500"/><circle cx="14.2" cy="13.2" r="1" fill="#FF4500"/><path d="M12 10l.8-3.6 2.8.6" stroke="#fff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16.4" cy="7.2" r="1.2" fill="#fff"/></svg>',
+    telegram: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9.5" fill="#229ED9"/><path d="M6.4 11.8l10.4-4.1c.5-.2.9.1.8.9l-1.7 8c-.1.6-.5.7-1 .4l-2.6-1.9-1.3 1.2c-.1.1-.3.3-.6.3l.2-2.700 4.9-4.4c.2-.2 0-.3-.3-.1l-6 3.800-2.6-.8c-.6-.2-.6-.6.1-.9z" fill="#fff"/></svg>',
     other: '<svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="#0073E6"/><path d="M10.2 13.8a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.7.7M13.8 10.2a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.7-.7" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="#34A853"/><circle cx="11" cy="11" r="4.2" stroke="#fff" stroke-width="1.8"/><path d="M14.2 14.2L17.5 17.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
     direct: '<svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="#5B7A92"/><circle cx="12" cy="12" r="5.2" stroke="#fff" stroke-width="1.5"/><path d="M6.8 12h10.4M12 6.8c1.7 1.6 1.7 8.8 0 10.4M12 6.8c-1.7 1.6-1.7 8.8 0 10.4" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/></svg>',
@@ -23,7 +25,15 @@
   const link = f => mfShareLink(f);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const icon = (key, size) => { const s = el('span', 'mft-ico'); s.innerHTML = ICON[key] || ICON.other; if (size) s.style.setProperty('--s', size + 'px'); return s; };
-  const nice = k => NAMES[k] || (k ? k.charAt(0).toUpperCase() + k.slice(1) : 'Direct or unknown');
+  // A source with a dot is a website name: show its own favicon, and keep the globe if that fails.
+  const siteIcon = (host, size) => {
+    const s = icon('other', size), img = new Image();
+    img.alt = ''; img.referrerPolicy = 'no-referrer'; img.style.cssText = 'width:100%;height:100%;border-radius:50%';
+    img.onload = () => { s.textContent = ''; s.append(img); };
+    img.src = 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(host);
+    return s;
+  };
+  const nice = k => NAMES[k] || (k ? (k.includes('.') ? k : k.charAt(0).toUpperCase() + k.slice(1)) : 'Direct or unknown');
   const pctOf = (n, d) => d ? Math.min(100, Math.round(n / d * 100)) : 0;
   const mid = t => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
   const dur = s => s ? (s >= 60 ? Math.floor(s / 60) + 'm ' + Math.round(s % 60) + 's' : Math.round(s) + 's') : 'Not enough data';
@@ -184,7 +194,7 @@
     ['Source', 'Opened', 'Started', 'Sent', 'Conv.'].forEach((h, i) => tbl.append(el('span', 'mft-th' + (i ? ' mft-num' : ''), h)));
     top(opens, 'source').slice(0, 8).forEach(([s, n]) => {
       const st = cur.filter(r => r.event === 'start' && r.source === s).length, su = cur.filter(r => r.event === 'submit' && r.source === s).length, cv = pctOf(su, n);
-      const name = el('span', 'mft-src'); name.append(icon(ICON[s] ? s : 'other', 22));
+      const name = el('span', 'mft-src'); name.append(s.includes('.') ? siteIcon(s, 22) : icon(ICON[s] ? s : 'other', 22));
       const t = el('span', 'mft-src-t'), tr = el('div', 'mft-track'), fl = el('em'); fl.style.width = Math.max(pctOf(n, opens.length), 3) + '%'; tr.append(fl);
       t.append(el('span', null, nice(s)), tr); name.append(t);
       const chip = el('span', 'mft-conv' + (cv >= overall.conv && cv > 0 ? ' mft-conv-up' : ''), cv + '%');
