@@ -5730,6 +5730,40 @@ window.mfExportPDF = mfExportPDF;
 window.mfExportDOCX = mfExportDOCX;
 window.mfExportImages = mfExportImages;
 window.mfToggleExportDropdown = mfToggleExportDropdown;
+// "More actions" (⋯) menu in the form editor bar: Undo, Redo, Duplicate, Print.
+function mfCloseMoreMenu() {
+  const dd = document.getElementById('mfMoreDropdown');
+  if (dd) dd.classList.remove('open');
+}
+function mfToggleMoreMenu(e) {
+  if (e) e.stopPropagation();
+  const btn = document.getElementById('mfMoreBtn');
+  const dd = document.getElementById('mfMoreDropdown');
+  if (!btn || !dd) return;
+  const wasOpen = dd.classList.contains('open');
+  const exp = document.getElementById('mfExportDropdown');
+  if (exp) exp.classList.remove('open');
+  dd.classList.remove('open');
+  if (!wasOpen) {
+    const rect = btn.getBoundingClientRect();
+    const panelW = 230;
+    let left = rect.left;
+    if (left + panelW > window.innerWidth - 8) left = window.innerWidth - panelW - 8;
+    dd.style.top = (rect.bottom + 6) + 'px';
+    dd.style.left = Math.max(8, left) + 'px';
+    dd.classList.add('open');
+  }
+}
+document.addEventListener('click', function(e) {
+  const dd = document.getElementById('mfMoreDropdown');
+  const btn = document.getElementById('mfMoreBtn');
+  if (dd && dd.classList.contains('open') && !dd.contains(e.target) && (!btn || !btn.contains(e.target))) dd.classList.remove('open');
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') mfCloseMoreMenu();
+});
+window.mfToggleMoreMenu = mfToggleMoreMenu;
+window.mfCloseMoreMenu = mfCloseMoreMenu;
 window.mfExportAs = mfExportAs;
 window.mfAddAttachmentFolder = mfAddAttachmentFolder;
 window.mfOpenNewFolderModal = mfOpenNewFolderModal;
