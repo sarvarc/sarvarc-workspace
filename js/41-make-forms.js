@@ -2909,7 +2909,7 @@ async function mfSyncPublishedResponses(opts) {
     return;
   }
   const btn = isCurrent ? document.getElementById('mfSyncBtn') : null;
-  if (!silent && btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+  if (!silent && btn) { btn.disabled = true; btn.classList.add('mf-spin'); }
   try {
     const { data: rows, error } = await sarvarcSupabase
       .from('form_responses')
@@ -2957,7 +2957,7 @@ async function mfSyncPublishedResponses(opts) {
     console.error('[Make Forms] sync failed', err);
     if (!silent) toast('Could not sync responses: ' + (err.message || 'unknown error'), 'error');
   } finally {
-    if (!silent && btn) { btn.disabled = false; btn.textContent = 'Refresh now'; }
+    if (!silent && btn) { btn.disabled = false; btn.classList.remove('mf-spin'); }
   }
 }
 
@@ -3509,7 +3509,8 @@ function mfRenderResponsesList() {
   const badge = document.getElementById('mfRespBadge');
   if (!list) return;
   const newTotal = all.filter(mfRespIsNew).length;
-  if (count) count.textContent = all.length + (all.length === 1 ? ' response' : ' responses');
+  const todayN = all.filter(r => r.createdAt >= mfRespDayStart(Date.now())).length;
+  if (count) count.textContent = all.length + (all.length === 1 ? ' response' : ' responses') + (all.length ? ' · ' + todayN + ' today' : '');
   if (badge) { badge.style.display = all.length ? 'inline-block' : 'none'; badge.textContent = all.length; }
   mfRenderSyncStatus();
   mfRenderRespStats(f, all);
@@ -3534,32 +3535,34 @@ function mfRenderResponsesList() {
     const sg = mfRespSigInfo(f, r);
     const src = MF_RESP_SOURCES[mfRespSource(r)];
     const isNew = mfRespIsNew(r);
-    let compBadge;
-    if (comp.reqMissing > 0) compBadge = `<span class="mf-rb mf-rb-warn" title="Required questions left blank">${comp.reqMissing} required missing</span>`;
-    else if (comp.total && comp.answered === comp.total) compBadge = `<span class="mf-rb mf-rb-ok">Complete</span>`;
-    else compBadge = `<span class="mf-rb mf-rb-soft">${comp.answered} of ${comp.total} answered</span>`;
-    const edited = r.updatedAt - r.createdAt > 1500 && mfRespSource(r) !== 'table';
+    let dotCls, dotTip;
+    if (comp.reqMissing > 0) { dotCls = 'warn'; dotTip = comp.reqMissing + ' required missing'; }
+    else if (comp.total && comp.answered === comp.total) { dotCls = 'ok'; dotTip = 'Complete'; }
+    else { dotCls = 'soft'; dotTip = comp.answered + ' of ' + comp.total + ' answered'; }
+    const extra = [src.label, dotTip, sg.signed ? 'Signed' : '', sg.pdf ? 'PDF attached' : ''].filter(Boolean).join(' · ');
+    const isToday = mfRespDayStart(r.createdAt) === mfRespDayStart(Date.now());
+    const ic = {
+      open: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14L21 3M21 14v7H3V3h7"/></svg>',
+      edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+      pdf: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>',
+      del: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>'
+    };
     html += `
-    <div class="mf-resp-item ${r.id === mfActiveResponseId ? 'active' : ''}${isNew ? ' mf-is-new' : ''}" onclick="mfLoadResponse('${r.id}')">
+    <div class="mf-resp-item ${r.id === mfActiveResponseId ? 'active' : ''}${isNew ? ' mf-is-new' : ''}" onclick="mfLoadResponse('${r.id}')" title="${mfEsc(extra)}">
       <div class="mf-resp-row">
         <div class="mf-resp-avatar" style="background:${mfRespAvatarColor(id.name)}">${mfEsc(mfRespInitials(id.name, id.hasName))}</div>
         <div class="mf-resp-main">
-          <div class="mf-resp-toprow"><span class="mf-resp-item-title">${mfEsc(id.name)}</span>${isNew ? '<span class="mf-resp-newtag">New</span>' : ''}</div>
+          <div class="mf-resp-toprow"><span class="mf-resp-item-title">${mfEsc(id.name)}</span><span class="mf-resp-dot mf-resp-dot-${dotCls}" title="${mfEsc(dotTip)}"></span>${isNew ? '<span class="mf-resp-newtag">New</span>' : ''}</div>
           ${id.sub ? `<div class="mf-resp-sub">${mfEsc(id.sub)}</div>` : ''}
         </div>
+        <div class="mf-resp-item-meta" title="${mfEsc(mfRespFull(r.createdAt))}">${isToday ? mfEsc(mfRespAgo(r.createdAt)) : mfEsc(mfRespClock(r.createdAt))}</div>
       </div>
-      <div class="mf-resp-badges">
-        <span class="mf-rb mf-rb-${mfRespSource(r)}" title="${mfEsc(src.long)}">${src.label}</span>
-        ${compBadge}
-        ${sg.signed ? '<span class="mf-rb mf-rb-sign">Signed</span>' : ''}${sg.pdf ? '<span class="mf-rb mf-rb-sign">PDF attached</span>' : ''}
-      </div>
-      <div class="mf-resp-item-meta" title="${mfEsc(mfRespFull(r.createdAt))}">#${number[r.id]} · ${mfRespDayStart(r.createdAt) === mfRespDayStart(Date.now()) ? mfEsc(mfRespAgo(r.createdAt)) + ' · ' : ''}${mfEsc(mfRespClock(r.createdAt))}${edited ? ' · edited' : ''}</div>
       <div class="mf-resp-item-btns">
-        <button onclick="event.stopPropagation();mfLoadResponse('${r.id}')">Open</button>
-        ${sg.pdf ? `<button onclick="mfSigDownloadResponse('${r.id}', event)">Get PDF</button>` : ''}
-        <button onclick="event.stopPropagation();mfPushResponseToEditor('${r.id}')" title="Open this response in the PDF Editor as a filled questionnaire">To Editor</button>
-        <button onclick="sarvarcGateExport(function(){mfExportSingleResponsePDF('${r.id}', event)})">PDF</button>
-        <button class="mf-danger" onclick="mfDeleteResponse('${r.id}', event)">Delete</button>
+        <button type="button" title="Open" aria-label="Open" onclick="event.stopPropagation();mfLoadResponse('${r.id}')">${ic.open}</button>
+        ${sg.pdf ? `<button type="button" title="Get signed PDF" aria-label="Get signed PDF" onclick="mfSigDownloadResponse('${r.id}', event)">${ic.pdf}</button>` : ''}
+        <button type="button" title="Open in the PDF Editor as a filled questionnaire" aria-label="To Editor" onclick="event.stopPropagation();mfPushResponseToEditor('${r.id}')">${ic.edit}</button>
+        <button type="button" title="Download PDF" aria-label="PDF" onclick="sarvarcGateExport(function(){mfExportSingleResponsePDF('${r.id}', event)})">${ic.pdf}</button>
+        <button type="button" class="mf-danger" title="Delete" aria-label="Delete" onclick="mfDeleteResponse('${r.id}', event)">${ic.del}</button>
       </div>
     </div>`;
   });
@@ -5868,6 +5871,9 @@ function mfRenderRespCircles(shown, number) {
   const tg = document.getElementById('mfRespCirclesToggle');
   if (tg) { tg.textContent = mfRespCirclesAll ? 'Scroll row' : 'Show all'; tg.style.display = shown.length > LIMIT ? '' : 'none'; }
 }
+function mfToggleRespMenu(e) { if (e) e.stopPropagation(); const m = document.getElementById('mfRespMenu'); if (m) m.classList.toggle('open'); }
+function mfCloseRespMenu() { const m = document.getElementById('mfRespMenu'); if (m) m.classList.remove('open'); }
+document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('.mf-resp-menuwrap')) mfCloseRespMenu(); });
 function mfRespToggleCircles() { mfRespCirclesAll = !mfRespCirclesAll; mfRenderResponsesList(); }
 function mfRespPickCircle(id) {
   mfLoadResponse(id);
