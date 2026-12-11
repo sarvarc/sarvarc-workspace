@@ -1,0 +1,103 @@
+/* Make Forms: cleaner Responses panel. One primary button, menu for the rest,
+   icon refresh, text tabs, calm list rows with hover actions. */
+
+.mf-responses-panel { gap:10px; }
+
+/* header */
+.mf-resp-head { align-items:flex-start; }
+.mf-resp-head-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.mf-resp-head h4 { font-size:15px; }
+.mf-resp-count { font-size:12px; color:var(--text2); }
+
+/* small icon buttons */
+.mf-icon-btn { width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; background:transparent; border:0; border-radius:8px; color:var(--text2); cursor:pointer; transition:background .15s, color .15s; }
+.mf-icon-btn:hover { background:var(--surface2); color:var(--text); }
+.mf-icon-btn:disabled { opacity:.6; cursor:default; }
+.mf-icon-sm { width:26px; height:26px; }
+.mf-icon-btn.mf-spin svg { animation:mfSpin .7s linear infinite; }
+@keyframes mfSpin { to { transform:rotate(360deg); } }
+
+/* more menu */
+.mf-resp-menuwrap { position:relative; flex:0 0 auto; }
+.mf-resp-menu { display:none; position:absolute; right:0; top:34px; min-width:230px; z-index:30; background:var(--bg2); border:1px solid var(--border2, var(--border)); border-radius:12px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
+.mf-resp-menu.open { display:block; }
+.mf-resp-menu button { display:block; width:100%; text-align:left; background:transparent; border:0; color:var(--text); font-size:12.5px; padding:9px 10px; border-radius:8px; cursor:pointer; }
+.mf-resp-menu button:hover { background:var(--surface2); }
+.mf-resp-menu-sep { height:1px; background:var(--border); margin:4px 2px; }
+
+/* live status row */
+.mf-resp-live { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:-2px; }
+.mf-resp-live:has(#mfSyncStatus:empty) { display:none; }
+.mf-resp-sync-status { margin:0; font-size:11.5px; }
+
+/* the stat tiles are replaced by the one-line count in the header */
+.mf-resp-stats { display:none !important; }
+
+/* single primary button */
+.mf-resp-add { width:100%; height:40px; font-weight:600; }
+
+/* "Jump to a person" row duplicates the list below, so it is hidden */
+.mf-resp-circles-head, .mf-resp-circles { display:none !important; }
+.mf-resp-sep { display:none; }
+
+/* search + text tabs instead of pills */
+.mf-resp-tools { gap:2px; }
+.mf-resp-search { padding:9px 12px; font-size:12.5px; border-radius:10px; }
+.mf-resp-filters { gap:16px; margin-top:6px; border-bottom:1px solid var(--border); }
+.mf-rf-chip { background:none; border:0; border-bottom:2px solid transparent; border-radius:0; padding:6px 0 8px; margin-bottom:-1px; font-size:12px; font-weight:500; color:var(--text2); }
+.mf-rf-chip span { font-size:11px; opacity:.7; }
+.mf-rf-chip:hover { color:var(--text); border-color:transparent; }
+.mf-rf-chip.active { background:none; color:var(--text); font-weight:600; border-bottom-color:var(--blue); }
+.mf-rf-markread { font-size:11.5px; padding-bottom:8px; }
+
+/* list rows */
+.mf-resp-list { gap:2px; }
+.mf-resp-day { font-size:10.5px; padding:10px 4px 4px; }
+.mf-resp-item { background:transparent; border:1px solid transparent; border-radius:12px; padding:10px; }
+.mf-resp-item:hover { background:var(--bg3); border-color:transparent; }
+.mf-resp-item.active { background:var(--bg3); border-color:var(--blue); box-shadow:none; }
+.mf-resp-item.mf-is-new { border-color:transparent; }
+.mf-resp-item.mf-is-new::before { left:0; }
+.mf-resp-avatar { width:36px; height:36px; font-size:12px; }
+.mf-resp-item-title { font-size:13.5px; font-weight:600; }
+.mf-resp-sub { font-size:12px; }
+.mf-resp-item-meta { margin:0; font-size:11.5px; color:var(--text3); white-space:nowrap; align-self:flex-start; padding-top:2px; }
+.mf-resp-badges { display:none; }
+
+/* completion dot (hover the row for the full detail) */
+.mf-resp-dot { flex:0 0 auto; width:7px; height:7px; border-radius:50%; }
+.mf-resp-dot-ok { background:#10B981; }
+.mf-resp-dot-warn { background:#EF4444; }
+.mf-resp-dot-soft { background:var(--text3); }
+
+/* hover actions: icons only, shown on hover or keyboard focus */
+.mf-resp-item-btns { position:absolute; right:6px; top:8px; margin:0; gap:2px; display:none; background:var(--bg3); border-radius:10px; padding:2px; }
+.mf-resp-item:hover .mf-resp-item-btns, .mf-resp-item:focus-within .mf-resp-item-btns { display:flex; }
+.mf-resp-item:hover .mf-resp-item-meta, .mf-resp-item:focus-within .mf-resp-item-meta { visibility:hidden; }
+.mf-resp-item-btns button { width:28px; height:28px; padding:0; display:inline-flex; align-items:center; justify-content:center; background:transparent; border:0; border-radius:8px; color:var(--text2); }
+.mf-resp-item-btns button:hover { background:var(--surface2); color:var(--text); border:0; }
+.mf-resp-item-btns button.mf-danger:hover { color:#ef4444; border:0; }
+@media (hover:none) {
+  .mf-resp-item-btns { display:flex; position:static; margin-top:6px; background:none; padding:0; }
+  .mf-resp-item:hover .mf-resp-item-meta { visibility:visible; }
+}
+
+/* export buttons stay visible at the bottom, styled as quiet outline buttons */
+.mf-resp-exports { display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--border); padding-top:12px; margin-top:4px; }
+.mf-resp-exports button { width:100%; height:38px; justify-content:center; background:transparent; border:1px solid var(--border2, var(--border)); color:var(--text); font-size:12.5px; font-weight:500; border-radius:10px; cursor:pointer; }
+.mf-resp-exports button:hover { background:var(--bg3); border-color:var(--blue); }
+
+/* icons: one thin line style, muted grey, blue on hover */
+.mf-ic { flex:0 0 auto; }
+.mf-resp-add { display:flex; align-items:center; justify-content:center; gap:8px; }
+.mf-resp-menu button { display:flex; align-items:center; gap:10px; }
+.mf-resp-menu .mf-ic { color:var(--text3); }
+.mf-resp-sw { position:relative; }
+.mf-resp-sw .mf-ic { position:absolute; left:11px; top:50%; margin-top:-8px; color:var(--text3); pointer-events:none; }
+.mf-resp-sw .mf-resp-search { padding-left:34px; }
+
+/* export buttons: side by side, text wraps to two lines */
+.mf-resp-exports { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.mf-resp-exports button { height:auto; min-height:48px; padding:6px 10px; line-height:1.25; font-size:12.5px; text-align:left; display:flex; align-items:center; justify-content:flex-start; gap:8px; }
+.mf-resp-exports .mf-ic { color:var(--text3); }
+.mf-resp-exports button:hover .mf-ic { color:var(--blue); }
