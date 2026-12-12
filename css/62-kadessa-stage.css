@@ -16,8 +16,8 @@ body.kad-away .pg-kad { opacity: 0; visibility: hidden; pointer-events: none; }
   background: var(--bg, #0A0F1E); z-index: 3000;
 }
 /* soft glow behind the column, so the empty canvas feels like a calm room, not a blank sheet */
-#kadessa-panel.kad-stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
-  background: radial-gradient(60% 46% at 50% 0%, rgba(0,194,255,.10), transparent 70%), radial-gradient(50% 40% at 50% 100%, rgba(0,115,230,.08), transparent 72%); }
+:root { --ks-glow: radial-gradient(60% 46% at 50% 0%, rgba(0,194,255,.10), transparent 70%), radial-gradient(50% 40% at 50% 100%, rgba(0,115,230,.08), transparent 72%); }
+#kadessa-panel.kad-stage::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; background: var(--ks-glow); }
 #kadessa-panel.kad-stage > * { position: relative; z-index: 1; }
 
 /* header: no gradient bar, just her mark and a few quiet buttons */
@@ -56,9 +56,16 @@ body.kad-away .pg-kad { opacity: 0; visibility: hidden; pointer-events: none; }
 #kadessa-panel.kad-unfold #kadessa-form, #kadessa-panel.kad-unfold #kadessa-legal-note { animation: kadStageRise .55s .4s cubic-bezier(.22,.8,.2,1) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pg-kad { transition: none; }
+  .pg-kad, #pdfedCanvasScroll { transition: none; }
   #kadessa-panel.kad-stage .kadessa-msg, #kadessa-panel.kad-unfold #kadessa-head, #kadessa-panel.kad-unfold #kadessa-thread,
   #kadessa-panel.kad-unfold #kadessa-form, #kadessa-panel.kad-unfold #kadessa-legal-note { animation: none; }
 }
 
-/* The side panel handle bars sit just outside the stage: the script leaves a 26px strip on each side of the canvas, so the handles stay visible and keep working. */
+/* The side panel handle bars sit just outside the stage: the script leaves a 26px strip on each side of the canvas, so the handles stay visible and keep working.
+   Those two strips are part of #pdfedCanvasScroll. While she is the full chat they get the SAME surface as the chat (same colour, same glow, no dot grid),
+   so the chat reads as one calm room from edge to edge and only the little handle tabs sit on it. The colour eases over the same time as the unfold. */
+#pdfedCanvasScroll { transition: background-color .6s cubic-bezier(.22,.8,.2,1); }
+body.kad-stage #pdfedCanvasScroll { background-color: var(--bg); background-image: var(--ks-glow); background-size: 100% 100%; background-repeat: no-repeat; scrollbar-width: none; }
+body.kad-stage #pdfedCanvasScroll::-webkit-scrollbar { display: none; }
+/* When the Pages panel is folded away, its "Pages / Templates" tab header leaks a sliver of text into the left strip. Hide just that sliver while the chat is full-size (visibility only, so no layout changes). */
+body.kad-stage .pdfeditor-layout.left-collapsed .slt-rail-head { visibility: hidden; }
