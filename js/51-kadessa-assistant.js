@@ -5255,6 +5255,9 @@
 
   form.addEventListener('submit', async function(e){
     e.preventDefault();
+    // A bare "hi" on the empty editor is answered in the app with the start options (js/112).
+    const opener = input.value.trim();
+    if (!sendBtn.disabled && !kadessaPendingAttachments.length && window.SarvarcStarter && window.SarvarcStarter.run(opener, addMsg, history, thread)){ input.value = ''; return; }
     if (!kadessaHasConsent()){
       kadessaAskConsent(function(){ form.requestSubmit(); });
       return;

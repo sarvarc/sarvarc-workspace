@@ -18,6 +18,7 @@
     { t: 'Collect answers with a form', s: 'Form', d: 'Builds a shareable form in Make Forms.', run: go('makeforms'),
       i: ic('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>') }
   ];
+  window.sarvarcGoals = GOALS;
   var QUESTION = 'What would you like to start with?', IDLE = 'Pick one and I\u2019ll take you straight there.',
       OPEN_SAY = 'PDF, Word and Excel files open as fully editable pages.', BLANK_SAY = 'Start with an empty page and build it your way.';
   function hello() { var h = new Date().getHours(); return h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
@@ -88,6 +89,7 @@
     var box = document.getElementById('pgGoals'), t = e.target;
     if (!box || !box.offsetParent || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))) return;
     var sec = document.getElementById('sec-pdfeditor'); if (!sec || !sec.classList.contains('active')) return;
+    var c = box.querySelector('.pg-card'); if (c && !c.offsetParent) return;   // cards are hidden in the Kadessa-first screen
     var g = GOALS[+e.key - 1]; if (g) { e.preventDefault(); try { g.run(box.querySelectorAll('.pg-card')[+e.key - 1]); } catch (x) { console.warn('[goals]', x); } }
   });
   function inject() {
