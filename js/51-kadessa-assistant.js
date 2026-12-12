@@ -1298,6 +1298,9 @@
     return div;
   }
 
+  // Chat helpers for js/114 (Ask Kadessa To Build Report). history is reassigned on "New chat", so it is read through a getter.
+  window.SarvarcKadessaChat = { addMsg: addMsg, thread: thread, get history(){ return history; } };
+
   // Thinking indicator: animated particle-collapse + a label that alternates
   // through phrases DERIVED FROM THE REAL WORKSPACE STATE (via getKadessaContext()),
   // not a fixed hardcoded set -- "Scanning your table (12 rows)" instead of a
