@@ -1,0 +1,35 @@
+/* Kadessa's module suggestions as thumbnail cards (js/112-kadessa-suggest-modules.js). Works in the corner box and in the full-size stage. */
+.kadessa-suggest { align-self: stretch; display: flex; flex-direction: column; gap: 12px; margin: 2px 0 4px; }
+.ks-goal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; line-height: 1.45; color: var(--text2, #7BA8C4); }
+.ks-goal-k { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2, #7BA8C4); }
+.ks-goal-v { color: var(--text, #E8F4FF); font-weight: 600; }
+.ks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.ks-grid.ks-n1 { grid-template-columns: minmax(230px, 380px); }
+.ks-grid.ks-n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* four cards sit as 2 by 2, never 3 and 1 */
+.ks-grid.ks-n4 .ks-thumb { height: 104px; }
+.ks-card { all: unset; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; cursor: pointer; text-align: left;
+  background: var(--bg2, #0D1528); border: 1px solid var(--border, rgba(0,194,255,.10)); border-radius: 18px; color: var(--text, #E8F4FF);
+  box-shadow: 0 1px 2px rgba(16,40,90,.05), 0 10px 28px -14px rgba(16,40,90,.28);
+  animation: ksRise .5s cubic-bezier(.22,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 90ms);
+  transition: transform .25s cubic-bezier(.22,.8,.2,1), box-shadow .25s ease, border-color .25s ease; }
+.ks-card:hover { transform: translateY(-4px); border-color: var(--border2, rgba(0,194,255,.45)); box-shadow: 0 2px 4px rgba(16,40,90,.06), 0 22px 44px -16px rgba(0,115,230,.38); }
+.ks-card:focus-visible { outline: 2px solid var(--cyan, #00C2FF); outline-offset: 3px; }
+.ks-card.ks-best { border-color: var(--border2, rgba(0,194,255,.45)); box-shadow: 0 0 0 1px rgba(0,194,255,.25), 0 14px 34px -14px rgba(0,115,230,.4); }
+.ks-thumb { display: block; width: 100%; height: 132px; border-bottom: 1px solid var(--border, rgba(0,115,230,.10)); }
+.ks-body { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; }
+.ks-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ks-name { font-size: 15px; font-weight: 700; }
+.ks-badge { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; color: var(--text, #E8F4FF); background: rgba(0,194,255,.16); border: 1px solid rgba(0,194,255,.35); white-space: nowrap; }
+.ks-why { font-size: 13px; line-height: 1.55; color: var(--text2, #7BA8C4); }
+.ks-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.ks-step { font-size: 11.5px; color: var(--text2, #7BA8C4); }
+.ks-open { font-size: 12.5px; font-weight: 600; color: #fff; padding: 7px 16px; border-radius: 999px; background: linear-gradient(135deg, #0090d8, #0073E6); }
+.ks-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ks-chip { all: unset; box-sizing: border-box; cursor: pointer; font-size: 13px; font-weight: 500; padding: 8px 15px; border-radius: 999px; color: var(--text2, #7BA8C4); background: var(--bg2, #0D1528); border: 1px solid var(--border2, rgba(0,194,255,.30)); transition: color .2s ease, border-color .2s ease; }
+.ks-chip:hover { color: var(--text, #E8F4FF); border-color: var(--cyan, #00C2FF); }
+.ks-chip:focus-visible { outline: 2px solid var(--cyan, #00C2FF); outline-offset: 2px; }
+@keyframes ksRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* in the small corner box the cards go one per row with a shorter picture */
+#kadessa-panel:not(.kad-stage) .ks-grid, #kadessa-panel:not(.kad-stage) .ks-grid.ks-n1, #kadessa-panel:not(.kad-stage) .ks-grid.ks-n4 { grid-template-columns: 1fr; }
+#kadessa-panel:not(.kad-stage) .ks-thumb, #kadessa-panel:not(.kad-stage) .ks-grid.ks-n4 .ks-thumb { height: 104px; }
+@media (prefers-reduced-motion: reduce) { .ks-card { animation: none; transition: none; } .ks-card:hover { transform: none; } }
