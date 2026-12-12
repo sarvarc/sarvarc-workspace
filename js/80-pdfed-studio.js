@@ -257,3 +257,24 @@ else pdfedStudioDecorate();
   window.pdfedToggleRightPanel = wrapped;
   pdfedToggleRightPanel = wrapped;
 })();
+
+// Click outside the right panel closes the Studio, like the old Canvas Color
+// flyout did. On the Filters tab, clicks on the page itself are ignored,
+// because you need to click a placed image there to select it.
+(function () {
+  var openedAt = 0;
+  var origOpen = pdfedStudioOpen;
+  pdfedStudioOpen = function () { openedAt = Date.now(); return origOpen.apply(this, arguments); };
+  window.pdfedStudioOpen = pdfedStudioOpen;
+
+  document.addEventListener('click', function (e) {
+    if (!pdfedStudioState.open) return;
+    if (Date.now() - openedAt < 300) return;                 // the click that opened it
+    var t = e.target;
+    if (!t || !t.isConnected) return;                        // element was removed by the click itself
+    if (t.closest('#pdfedRightPanel')) return;               // inside the panel
+    if (t.closest('.modal, .modal-overlay, .crop-overlay, [role="dialog"], .toast, #toastContainer')) return;
+    if (pdfedStudioState.tab === 'design' && t.closest('.pdfed-canvas-area')) return;
+    pdfedStudioClose();
+  });
+})();

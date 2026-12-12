@@ -2562,6 +2562,10 @@
     ['chalk',    /quiz.*(school|class|student)|(school|class|student|tuition|coaching).*quiz|classroom|teacher|exam prep|mock test|homework|worksheet/],
     ['arcade',   /quiz.*(tech|code|coding|developer|gaming|gamer|geek|anime)|(tech|code|coding|developer|gaming|gamer|geek|anime).*quiz|retro|arcade|8.?bit|pixel/],
     ['cinema',   /launch|premiere|demo request|book a demo|waitlist|wait list|keynote|cinematic|movie night|film|reveal/],
+    ['thresh',   /real estate|property|architect|interior|luxury|premium|boutique|concierge|membership|private client|consult|enquiry|inquiry|invite only|vip/],
+    ['tess',     /ai\b|artificial|software|saas|app launch|startup|hackathon|science|research lab|futur|robot|quantum|deep tech/],
+    ['hyper',    /analytics|cyber|security|crypto|web3|blockchain|developer|dev tool|\bapi\b|data team|engineering/],
+    ['dream',    /wellness|spa\b|beauty|salon|wedding|yoga|meditat|mindful|therap|coach|dream|music|artist|creative|studio|event|photograph/],
     ['comic',    /meme|giveaway|campus|college fest|freshers|teen|social media contest|roast|poll|would you rather/],
     ['popquiz',  /quiz|personality|knowledge test|which .* are you|brain teaser|riddle|how well do you know/],
     ['slate',    /law|legal|advoc|attorney|account|audit|tax|consult|corporate|hr\b|human resource|recruit|hiring|real estate|property|broker|agency|b2b|compliance|kyc|insurance agent|professional/],
@@ -2585,7 +2589,7 @@
     ['midnight', /conference|meetup|launch|night|summit|expo|premium event|networking|after.?party|webinar/],
   ];
   const KMF_SERIOUS = /law|legal|advoc|account|audit|tax|bank|loan|finance|insur|medical|clinic|hospital|doctor|health|hr\b|recruit|hiring|complaint|grievance|compliance|kyc|government|court/;
-  const KMF_LOUD = ['neongrid', 'candy', 'ember', 'cyber', 'arcade', 'chalk', 'popquiz', 'comic', 'cinema'];
+  const KMF_LOUD = ['neongrid', 'candy', 'ember', 'cyber', 'arcade', 'chalk', 'popquiz', 'comic', 'cinema', 'tess', 'hyper'];
   function kmfPickTemplate(text){
     const t = String(text || '').toLowerCase();
     let best = null, bestN = 0;

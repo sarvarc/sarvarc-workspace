@@ -272,7 +272,7 @@ function spwMount(root, items, o) {
 (function () {
   function spOn(f) {
     var t = window.mfTplGet && f ? window.mfTplGet(f.formTemplate) : null;
-    return !!(t && t.sp && f.formStyle === 'guided');
+    return !!(t && t.sp && f.formStyle === 'guided' && !(f.gallery && f.gallery.on === false)); // Gallery switched off = no picture side, no sample pictures
   }
   window.mfSplitOn = spOn;
   var baseScreens = window.mfGdScreens, baseRender = window.mfGdRender;

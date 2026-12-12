@@ -708,6 +708,7 @@ function pdfedRedrawBorderCanvas(canvasEl, item) {
 // handles, same z-index/opacity handling) so a border is a first-class
 // placed object right alongside images/text/tables.
 function pdfedRenderPlacedBorders(idx) {
+  if (typeof pdfedHealPlacedIds === 'function') pdfedHealPlacedIds(); // js/82: no two objects may share an id
   const layer = document.getElementById('pdfedPlacedBordersLayer');
   if (!layer) return;
   layer.innerHTML = '';
@@ -1257,6 +1258,7 @@ function pdfedRedrawShapeCanvas(canvasEl, item) {
 // z-index/opacity handling) so every drawn shape is a first-class placed
 // object right alongside images/text/tables/borders.
 function pdfedRenderPlacedShapes(idx) {
+  if (typeof pdfedHealPlacedIds === 'function') pdfedHealPlacedIds(); // js/82: no two objects may share an id
   const layer = document.getElementById('pdfedPlacedShapesLayer');
   if (!layer) return;
   layer.innerHTML = '';

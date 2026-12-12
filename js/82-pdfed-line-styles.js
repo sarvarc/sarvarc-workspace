@@ -379,3 +379,43 @@ function pdfedLineFitBadge(idx, item) {
   b.onclick = function (ev) { ev.stopPropagation(); pdfedFitLineToEdges(idx, item.id); };
   return b;
 }
+
+// ─── Unique ids for placed objects ───────────────────────────────────────────────────────────────
+// Every placed shape / border / text / image is found again by its id (lock, delete, fit, reorder,
+// opacity, selection). The id counters (pdfedPlacedShapeSeq etc.) restart at 0 every time the app
+// loads, but a restored document, a Drive/team session or a pasted page brings its OLD ids back
+// ("pshp_1", "pshp_2" ...). The next new shape then got "pshp_1" again, two objects shared one id,
+// and every id lookup grabbed the FIRST one, so locking the new line locked an older one.
+// This runs before shapes/borders are drawn: (1) moves each counter past the highest id already in
+// the document so new ids can never repeat, (2) gives a fresh id to any object that shares an id
+// with another one on the same page, which also repairs documents that were already saved with
+// duplicates. Objects keep their position, size, lock state and layer order.
+function pdfedHealPlacedIds() {
+  if (typeof pdfed === 'undefined' || !pdfed.pages) return;
+  const kinds = [
+    { key: 'placedShapes', prefix: 'pshp_', get: function () { return pdfedPlacedShapeSeq; }, set: function (n) { pdfedPlacedShapeSeq = n; } },
+    { key: 'placedBorders', prefix: 'pbrd_', get: function () { return pdfedBorderSeq; }, set: function (n) { pdfedBorderSeq = n; } },
+    { key: 'placedTexts', prefix: 'ptxt_', get: function () { return pdfedPlacedTextSeq; }, set: function (n) { pdfedPlacedTextSeq = n; } },
+    { key: 'placedImages', prefix: 'pimg_', get: function () { return pdfedAnnotState.placedImgSeq || 0; }, set: function (n) { pdfedAnnotState.placedImgSeq = n; } }
+  ];
+  kinds.forEach(function (k) {
+    let counter = 0;
+    try { counter = Number(k.get()) || 0; } catch (e) { return; } // counter not defined yet
+    const re = new RegExp('^' + k.prefix + '(\\d+)$');
+    pdfed.pages.forEach(function (pg) {
+      ((pg && pg[k.key]) || []).forEach(function (it) {
+        const m = it && typeof it.id === 'string' ? re.exec(it.id) : null;
+        if (m) counter = Math.max(counter, Number(m[1]));
+      });
+    });
+    pdfed.pages.forEach(function (pg) {
+      const seen = new Set();
+      ((pg && pg[k.key]) || []).forEach(function (it) {
+        if (!it) return;
+        if (!it.id || seen.has(it.id)) it.id = k.prefix + (++counter);
+        seen.add(it.id);
+      });
+    });
+    try { k.set(counter); } catch (e) { /* ignore */ }
+  });
+}
