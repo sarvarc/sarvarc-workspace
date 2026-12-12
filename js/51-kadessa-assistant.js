@@ -2524,6 +2524,7 @@
       try { if (window.daTabsKadessa){ var ovd = window.daTabsKadessa.overview(); if (ovd && ovd.count) c.daTabs = ovd; } } catch (e) { console.warn('[Kadessa] table tabs overview failed', e); }
       c.workstyle = true; // tells the Worker this client can save work styles (workstyle_save, workstyle_list)
       c.dgTabsPush = true; // tells the Worker this client can push chart tabs to the Workspace (dg_push_tabs)
+      c.moduleSuggest = !!window.kadessaSuggest; // tells the Worker this client can draw tool suggestions as thumbnail cards (suggest_modules, js/112)
       // Every chart tab, from any panel: its number, name, whether it is open and what charts it holds.
       try { if (window.dgTabsKadessa){ var ovt = window.dgTabsKadessa.overview(); if (ovt && ovt.count) c.dgTabs = ovt; } } catch (e) { console.warn('[Kadessa] chart tabs overview failed', e); }
       try { var dsT = (typeof daGetActive === 'function') ? daGetActive() : null; if (dsT && dsT.headers && dsT.headers.length) c.openTable = { name: dsT.name, rowCount: (dsT.rows || []).length, columns: kadessaProfileColumns(dsT).slice(0, 30) }; } catch (e) {}
@@ -4278,6 +4279,11 @@
       run: function(){ if (window.sppKadessa) window.sppKadessa.close(); },
       label: function(){ return 'Close Showcase.'; }
     },
+    suggest_modules: {
+      risk: 'safe',
+      run: function(p){ if (!window.kadessaSuggest) throw new Error('suggestions are not available on this screen'); window.kadessaSuggest.render(p); },
+      label: function(){ return 'Suggest tools.'; }
+    },
     navigate_to_panel: {
       risk: 'safe',
       run: function(p){
@@ -5331,6 +5337,8 @@
           const kfxFast = list.length > 3;
           for (const action of list){
             kadessaPulseActing();
+            // Suggestions are not a change to the workspace, so they get the cards (js/112), not a "done" action card.
+            if (action && action.type === 'suggest_modules'){ const sm = await kadessaExecuteAction(action); if (sm) addMsg('kadessa', sarvarcKadessaStripEmDash(sm)); continue; }
             const kfxAreaBefore = kfxAreaInfo().area;
             const card = kadessaActCardStart(action, actsBox);
             actsBox = card.box;
