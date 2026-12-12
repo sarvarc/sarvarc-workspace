@@ -10,7 +10,7 @@
   var panel = document.getElementById('kadessa-panel'), launcher = document.getElementById('kadessa-launcher'), ph = document.getElementById('pdfedPlaceholder'),
       sec = document.getElementById('sec-pdfeditor'), lay = document.getElementById('pdfedLayout'), scroll = document.getElementById('pdfedCanvasScroll');
   if (!panel || !ph) return;
-  var EASE = 'cubic-bezier(.22,.8,.2,1)', raf = 0, lastCard = null, lastStage = null, wasHome = null, wasOpen = false, wasStage = false, restoreT = 0, unfoldT = 0;
+  var EDGE = 26, EASE = 'cubic-bezier(.22,.8,.2,1)', raf = 0, lastCard = null, lastStage = null, wasHome = null, wasOpen = false, wasStage = false, restoreT = 0, unfoldT = 0;
   function calm() { return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) && !!panel.animate; }
   function card() { return ph.querySelector('.pg-kad'); }
   // The empty editor is showing and the Kadessa card is on screen (it may be faded out while she is open; it still holds its place).
@@ -23,6 +23,7 @@
   function stageRect() {
     var host = scroll || ph, r = host.getBoundingClientRect();
     var l = Math.max(r.left, 0), t = Math.max(r.top, 0), w = Math.min(r.right, window.innerWidth) - l, h = Math.min(r.bottom, window.innerHeight) - t;
+    l += EDGE; w -= EDGE * 2;                          // leave the side panel handle bars uncovered, so they stay visible and working
     if (window.innerWidth <= 760 || w < 520 || h < 340) return null;
     return { left: l, top: t, width: w, height: h };
   }
