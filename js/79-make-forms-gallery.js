@@ -29,16 +29,23 @@
       return URL.createObjectURL(new Blob([u], { type: mime }));
     } catch (e) { return src; }
   }
+  // A looping video (if the owner set one) is shown alone; otherwise the images.
+  function gxPick(a) {
+    for (var i = 0; i < a.length; i++) if (a[i] && a[i].v) return [a[i]];
+    return a.filter(function (m) { return !m.v; });
+  }
   function gxMount(root, items, o) {
     o = o || {};
+    items = gxPick(items);
     var n = items.length, cur = 0, hover = false, drag = null, timer = 0, ai = 0, ro = null, mmRaf = 0, mmE = null;
     var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var urls = items.map(function (m) { return gxBlobUrl(m.src); }), thumbs = [];
+    var urls = items.map(function (m) { return gxBlobUrl(m.src); }), thumbs = [], vids = [];
     var amb = document.createElement('div'); amb.className = 'gx-amb'; amb.setAttribute('aria-hidden', 'true'); amb.innerHTML = '<i></i><i></i>';
     var dock = document.createElement('div'); dock.className = 'gx-dock ' + (o.strip ? 'gx-strip' : 'gx-hidden');
     dock.setAttribute('role', 'region'); dock.setAttribute('aria-label', 'Image gallery');
     dock.innerHTML = '<div class="gx-stage"></div><div class="gx-cap"><b></b></div><div class="gx-ctrl"><button type="button" class="gx-arrow" aria-label="Previous image">&#8249;</button><div class="gx-dots"></div><button type="button" class="gx-arrow" aria-label="Next image">&#8250;</button></div>';
     root.insertBefore(amb, root.firstChild); root.appendChild(dock);
+    if (items.length && items[0].v) dock.classList.add('gx-vid');
   var veil = document.createElement('div'); veil.className = 'gx-veil'; veil.setAttribute('aria-hidden', 'true'); root.appendChild(veil);
     root.classList.add('gx-on');
     ['off', 'sub', 'full'].forEach(function (g) { root.classList.remove('gx-g-' + g); });
@@ -50,7 +57,8 @@
     }
     function thumb(i, im, bg) {
       try {
-        var w = 40, h = Math.max(8, Math.round(w * (im.naturalHeight || 1) / (im.naturalWidth || 1)));
+        var iw = im.videoWidth || im.naturalWidth || 1, ih = im.videoHeight || im.naturalHeight || 1;
+        var w = 40, h = Math.max(8, Math.round(w * ih / iw));
         var c = document.createElement('canvas'); c.width = w; c.height = h;
         var x = c.getContext('2d'); try { x.filter = 'saturate(1.35) brightness(.85)'; } catch (e) {}
         x.drawImage(im, 0, 0, w, h);
@@ -62,10 +70,18 @@
     var slides = items.map(function (m, i) {
       var d = document.createElement('div'); d.className = 'gx-slide';
       var bg = document.createElement('div'); bg.className = 'bg';
-      var fg = document.createElement('img'); fg.className = 'fg'; fg.alt = m.cap || ''; fg.draggable = false; fg.decoding = 'async';
-      var sh = document.createElement('u'); sh.className = 'shade';
-      fg.onload = function () { thumb(i, fg, bg); };
-      fg.src = urls[i];
+      var fg, sh = document.createElement('u'); sh.className = 'shade';
+      if (m.v) { // looping video: muted, inline, no controls; plays only while the dock is visible
+        fg = document.createElement('video'); fg.className = 'fg'; fg.muted = true; fg.defaultMuted = true; fg.loop = true;
+        fg.playsInline = true; fg.setAttribute('playsinline', ''); fg.setAttribute('muted', ''); fg.preload = 'auto'; fg.disablePictureInPicture = true;
+        if (m.poster) { fg.poster = m.poster; var pi = new Image(); pi.onload = function () { thumb(i, pi, bg); }; pi.src = m.poster; }
+        else fg.addEventListener('loadeddata', function () { thumb(i, fg, bg); }, { once: true });
+        fg.src = urls[i]; vids.push(fg);
+      } else {
+        fg = document.createElement('img'); fg.className = 'fg'; fg.alt = m.cap || ''; fg.draggable = false; fg.decoding = 'async';
+        fg.onload = function () { thumb(i, fg, bg); };
+        fg.src = urls[i];
+      }
       d.appendChild(bg); d.appendChild(fg); d.appendChild(sh); d._sh = sh;
       d.addEventListener('click', function () { go(i); }); stage.appendChild(d);
       var t = document.createElement('i'); t.addEventListener('click', function () { go(i); }); dots.appendChild(t);
@@ -132,14 +148,44 @@
       if (dock.classList.contains('gx-docked')) { e.stopPropagation(); e.preventDefault(); o.onOpen(); }
     }, true);
     if (window.ResizeObserver) { ro = new ResizeObserver(layout); ro.observe(stage); }
+    // ---- looping video helpers ----
+    var snd = null;
+    function vplay() { vids.forEach(function (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }); }
+    function vpause() { vids.forEach(function (v) { v.pause(); }); }
+    function sndLabel() { if (snd && vids[0]) snd.textContent = vids[0].muted ? 'Sound off' : 'Sound on'; }
+    if (vids.length && o.sound && !o.strip) {
+      snd = document.createElement('button'); snd.type = 'button'; snd.className = 'gx-snd'; snd.hidden = true;
+      snd.setAttribute('aria-label', 'Turn the video sound on or off');
+      snd.addEventListener('click', function (e) {
+        e.stopPropagation(); var v = vids[0]; v.muted = !v.muted;
+        if (!v.muted) { var p = v.play(); if (p && p.catch) p.catch(function () { v.muted = true; sndLabel(); }); }
+        sndLabel();
+      });
+      root.appendChild(snd); sndLabel();
+    }
+    function vis() { if (document.hidden) vpause(); else if (!dock.classList.contains('gx-hidden')) vplay(); }
+    if (vids.length) document.addEventListener('visibilitychange', vis);
     var api = {
       set: function (s) {
         dock.classList.toggle('gx-hidden', s === 'hidden');
         dock.classList.toggle('gx-docked', s === 'docked');
         root.classList.toggle('gx-docked', s === 'docked');
-      },
-      destroy: function () {
+        if (vids.length) {
+          if (s === 'hidden') { vpause(); if (snd) snd.hidden = true; }
+          else {
+            var v0 = vids[0];
+            // First time the video is shown is right after the person's tap on Start: the browser allows sound then.
+            if (o.sound && !v0._u) { v0._u = 1; v0.muted = false; }
+            var pp = v0.play();
+            if (pp && pp.catch) pp.catch(function () { v0.muted = true; sndLabel(); var p2 = v0.play(); if (p2 && p2.catch) p2.catch(function () {}); });
+            if (snd) { snd.hidden = false; sndLabel(); }
+          }
+        }
+      }, destroy: function () {
         clearInterval(timer); document.removeEventListener('pointerup', up); if (ro) ro.disconnect();
+        document.removeEventListener('visibilitychange', vis); vpause();
+        vids.forEach(function (v) { try { v.removeAttribute('src'); v.load(); } catch (e) {} });
+        if (snd && snd.parentNode) snd.parentNode.removeChild(snd);
         if (mmRaf) cancelAnimationFrame(mmRaf);
         urls.forEach(function (u) { if (u && u.indexOf('blob:') === 0) { try { URL.revokeObjectURL(u); } catch (e) {} } });
         if (amb.parentNode) amb.parentNode.removeChild(amb);
@@ -149,6 +195,7 @@
       }
     };
     select(); restart();
+    if (o.strip && vids.length) vplay();
     return api;
   }
   
@@ -171,7 +218,7 @@
   }
   function dropBlob(id) {
     var used = (window.mfState && window.mfState.forms || []).some(function (x) { return x.gallery && x.gallery.items.some(function (i) { return i.id === id; }); });
-    if (!used) delete blobs[id];
+    if (!used) { delete blobs[id]; delete blobs[id + '_p']; }
   }
 
   function active(f) {
@@ -179,9 +226,13 @@
     return !!(f && f.formStyle === 'guided' && g && g.on !== false && g.items.some(function (i) { return blobs[i.id]; }) && !(window.mfGd && window.mfGd.fill) && !(window.mfSplitOn && window.mfSplitOn(f)));
   }
   // Split Wipe theme (js/100) shows the same images beside the questions.
-  window.mfGalItems = function (f) { var g = G(f); return (g && g.on !== false) ? items(f) : []; };
+  window.mfGalItems = function (f) { var g = G(f); return (g && g.on !== false) ? items(f).filter(function (m) { return !m.v; }) : []; };
   function items(f) {
-    return G(f).items.filter(function (i) { return blobs[i.id]; }).map(function (i) { return { src: blobs[i.id], cap: i.cap || '', r: i.r || 0.8 }; });
+    return G(f).items.filter(function (i) { return blobs[i.id]; }).map(function (i) {
+      var o = { src: blobs[i.id], cap: i.cap || '', r: i.r || 0.8 };
+      if (i.v) { o.v = 1; o.poster = blobs[i.id + '_p'] || ''; }
+      return o;
+    });
   }
 
   // ---- Live Preview (Guided) ----
@@ -197,10 +248,10 @@
   };
   function sync(ov, f, s) {
     var on = active(f), g = G(f);
-    var sig = on ? g.items.map(function (i) { return i.id + '~' + i.cap; }).join('|') + '|' + g.glow : '';
+    var sig = on ? g.items.map(function (i) { return i.id + '~' + i.cap; }).join('|') + '|' + g.glow + '|' + (g.sound ? 1 : 0) : '';
     if (ov._gx && ov._gxSig !== sig) { ov._gx.destroy(); ov._gx = null; }
     if (!on) return;
-    if (!ov._gx) { ov._gx = gxMount(ov, items(f), { glow: g.glow, onOpen: function () { window.mfGdMove('back', function () { window.mfGd.i = 1; }); } }); ov._gxSig = sig; }
+    if (!ov._gx) { ov._gx = gxMount(ov, items(f), { glow: g.glow, sound: !!g.sound, onOpen: function () { window.mfGdMove('back', function () { window.mfGd.i = 1; }); } }); ov._gxSig = sig; }
     ov._gx.set(s.t === 'intro' ? 'hidden' : s.t === 'gallery' ? 'big' : 'docked');
   }
   window.mfGdRender = function () {
@@ -221,7 +272,7 @@
     return ready.then(function () {
       var g = G(f); if (!g) return null;
       var its = items(f); if (!its.length) return null;
-      return { on: g.on !== false, glow: g.glow || 'sub', title: g.title || '', items: its };
+      return { on: g.on !== false, glow: g.glow || 'sub', sound: !!g.sound, title: g.title || '', items: its };
     });
   };
 
@@ -235,6 +286,10 @@
       '<div class="mfg-seg" id="mfgGlow"><button type="button" data-g="off">Off</button><button type="button" data-g="sub">Subtle</button><button type="button" data-g="full">Full</button></div>' +
       '<div class="mfg-drop" id="mfgDrop" tabindex="0" role="button"><b>Add images</b><span>Any size or shape · JPG, PNG, WebP, GIF</span></div>' +
       '<input type="file" id="mfgFile" accept="image/*" multiple hidden>' +
+      '<div class="mfg-lab">Looping video <small>replaces the images while it is set · MP4 or WebM · max 3 MB · up to 20 sec</small></div>' +
+      '<div class="mfg-drop" id="mfgVDrop" tabindex="0" role="button"><b>Add looping video</b><span>720p plays smoothest on phones</span></div>' +
+      '<input type="file" id="mfgVFile" accept="video/mp4,video/webm" hidden>' +
+      '<div class="mfg-row"><span>Play video sound after Start</span><button type="button" class="mfg-sw" id="mfgSnd" role="switch" aria-label="Play video sound after Start"></button></div>' +
       '<div class="mfg-msg" id="mfgMsg" role="status"></div><div class="mfg-grid" id="mfgGrid"></div><div class="mfg-cnt" id="mfgCnt"></div>' +
       '<p class="mfg-note">Guided forms show these as a 3D gallery after the welcome screen, then keep it in the corner while people answer. Standard forms show it as a strip above the questions on the live link.</p>';
     var drop = node.querySelector('#mfgDrop'), file = node.querySelector('#mfgFile');
@@ -244,9 +299,17 @@
     drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', function () { drop.classList.remove('over'); });
     drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); });
+    var vdrop = node.querySelector('#mfgVDrop'), vfile = node.querySelector('#mfgVFile');
+    vdrop.addEventListener('click', function () { vfile.click(); });
+    vdrop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); vfile.click(); } });
+    vfile.addEventListener('change', function () { addVideo(vfile.files); vfile.value = ''; });
+    vdrop.addEventListener('dragover', function (e) { e.preventDefault(); vdrop.classList.add('over'); });
+    vdrop.addEventListener('dragleave', function () { vdrop.classList.remove('over'); });
+    vdrop.addEventListener('drop', function (e) { e.preventDefault(); vdrop.classList.remove('over'); addVideo(e.dataTransfer.files); });
     node.addEventListener('click', function (e) {
       var f = cur(), g = G(f, true), b = e.target.closest('button'); if (!b || !f) return;
-      if (b.id === 'mfgOn') { g.on = g.on === false; changed(f, true); }
+      if (b.id === 'mfgSnd') { g.sound = !g.sound; changed(f, true); }
+      else if (b.id === 'mfgOn') { g.on = g.on === false; changed(f, true); }
       else if (b.dataset.g) { g.glow = b.dataset.g; changed(f, true); }
       else if (b.dataset.x !== undefined) { var gone = g.items.splice(+b.dataset.x, 1)[0]; if (gone) dropBlob(gone.id); persist(); changed(f, g.items.length > 0); }
       else if (b.dataset.m !== undefined) {
@@ -267,19 +330,20 @@
     var f = cur(), g = G(f); shownId = f && f.id;
     var on = !g || g.on !== false, glow = (g && g.glow) || 'sub', its = g ? g.items : [];
     var sw = node.querySelector('#mfgOn'); sw.classList.toggle('on', on); sw.setAttribute('aria-checked', String(on));
+    var ss = node.querySelector('#mfgSnd'); ss.classList.toggle('on', !!(g && g.sound)); ss.setAttribute('aria-checked', String(!!(g && g.sound)));
     node.querySelector('#mfgTitle').value = (g && g.title) || '';
     Array.prototype.forEach.call(node.querySelectorAll('#mfgGlow button'), function (b) { b.classList.toggle('on', b.dataset.g === glow); });
     node.querySelector('#mfgGrid').innerHTML = its.map(function (m, i) {
-      return '<div class="mfg-it"><div class="mfg-th">' + (blobs[m.id] ? '<img src="' + blobs[m.id] + '" alt="">' : '') + '<span class="mfg-tag">' + shape(m.r) + '</span></div>' +
+      return '<div class="mfg-it"><div class="mfg-th">' + (blobs[m.v ? m.id + '_p' : m.id] ? '<img src="' + blobs[m.v ? m.id + '_p' : m.id] + '" alt="">' : '') + '<span class="mfg-tag">' + (m.v ? 'Video · ' + (m.mb || '?') + ' MB · ' + (m.sec || '?') + 's' : shape(m.r)) + '</span></div>' +
         '<div class="mfg-c"><input data-cap="' + i + '" value="' + esc(m.cap) + '" placeholder="Caption" maxlength="60"><div class="mfg-a">' +
         '<button type="button" data-m="' + i + '" data-d="-1" aria-label="Move left">←</button><button type="button" data-m="' + i + '" data-d="1" aria-label="Move right">→</button>' +
         '<button type="button" data-x="' + i + '" aria-label="Remove image">✕</button></div></div></div>';
     }).join('');
-    node.querySelector('#mfgCnt').textContent = its.length + ' / ' + MAX + ' images';
+    node.querySelector('#mfgCnt').textContent = its.filter(function (m) { return !m.v; }).length + ' / ' + MAX + ' images' + (its.some(function (m) { return m.v; }) ? ' · 1 video' : '');
   }
   function add(list) {
     var f = cur(); if (!f) return;
-    var g = G(f, true), room = MAX - g.items.length;
+    var g = G(f, true), room = MAX - g.items.filter(function (x) { return !x.v; }).length;
     if (room <= 0) { say('Up to ' + MAX + ' images. Remove one to add another.'); return; }
     Array.prototype.slice.call(list, 0, room).forEach(function (file) {
       var rd = new FileReader();
@@ -287,7 +351,7 @@
         var im = new Image();
         im.onerror = function () { say('Couldn’t read ' + file.name + '. Please save it as JPG or PNG and try again.'); };
         im.onload = function () {
-          if (g.items.length >= MAX) return;
+          if (g.items.filter(function (x) { return !x.v; }).length >= MAX) return;
           var W = im.naturalWidth || 1200, H = im.naturalHeight || 800, k = Math.min(1, 1280 / Math.max(W, H));
           var c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
           c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
@@ -301,6 +365,46 @@
       };
       rd.readAsDataURL(file);
     });
+  }
+  // ---- looping video (one per form): MP4/WebM, max 3 MB, up to 20 sec, stored like the images ----
+  var VMAX_MB = 3, VMAX_SEC = 20;
+  function addVideo(list) {
+    var f = cur(), file = list && list[0]; if (!f || !file) return;
+    var isMp4 = /^video\/mp4$/.test(file.type) || (!file.type && /\.mp4$/i.test(file.name));
+    var isWebm = /^video\/webm$/.test(file.type) || (!file.type && /\.webm$/i.test(file.name));
+    if (!isMp4 && !isWebm) { say('Please use an MP4 or WebM video.'); return; }
+    var mb = file.size / 1048576;
+    if (mb > VMAX_MB) { say('Too big: ' + mb.toFixed(1) + ' MB. The limit is ' + VMAX_MB + ' MB so the form stays smooth. Compress it to 720p and try again.'); return; }
+    var g = G(f, true), url = URL.createObjectURL(file), t = document.createElement('video');
+    t.muted = true; t.preload = 'auto'; t.playsInline = true;
+    function bail(m) { try { URL.revokeObjectURL(url); } catch (e) {} say(m); }
+    t.onerror = function () { bail('Couldn’t read this video. Please use an MP4 (H.264) or WebM.'); };
+    t.onloadedmetadata = function () {
+      if (t.duration > VMAX_SEC) { bail('Too long: ' + Math.round(t.duration) + ' sec. The limit is ' + VMAX_SEC + ' sec.'); return; }
+      t.currentTime = Math.min(0.1, (t.duration || 0) / 2);
+    };
+    t.onseeked = function () {
+      t.onseeked = null;
+      var W = t.videoWidth || 1280, H = t.videoHeight || 720, k = Math.min(1, 640 / Math.max(W, H));
+      var c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+      var poster = ''; try { c.getContext('2d').drawImage(t, 0, 0, c.width, c.height); poster = c.toDataURL('image/jpeg', 0.72); } catch (e) {}
+      var rd = new FileReader();
+      rd.onerror = function () { bail('Couldn’t read this video.'); };
+      rd.onload = function () {
+        var src = String(rd.result); if (!/^data:video\//.test(src)) src = src.replace(/^data:[^,]*/, 'data:' + (isMp4 ? 'video/mp4' : 'video/webm') + ';base64');
+        var old = g.items.filter(function (x) { return x.v; });
+        g.items = g.items.filter(function (x) { return !x.v; }); // one video per form: the new one replaces the old
+        old.forEach(function (x) { dropBlob(x.id); });
+        var id = 'gal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        blobs[id] = src; blobs[id + '_p'] = poster; persist();
+        g.items.unshift({ id: id, v: 1, cap: '', r: W / H, mb: +mb.toFixed(1), sec: Math.round(t.duration) });
+        try { URL.revokeObjectURL(url); } catch (e) {}
+        say(''); toastMsg('Video added' + (H > 720 ? '. Tip: 720p plays smoother on phones.' : '.'), 'info');
+        changed(f, true);
+      };
+      rd.readAsDataURL(file);
+    };
+    t.src = url;
   }
   window.mfGalleryNode = function () { if (!node) { build(); render(); } return node; };
   window.mfGalReady = ready;
