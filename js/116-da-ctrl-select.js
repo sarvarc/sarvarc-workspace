@@ -57,5 +57,19 @@
     t.title = (t.classList.contains('da-collabel') ? 'Ctrl + click to select this column' : 'Ctrl + click to select this row');
   }, true);
 
+  // Bottom status bar: hide it while it only says "Ready"; show it when a selection gives it something to say.
+  if (typeof daUpdateStatusBar === 'function') {
+    const baseStatus = daUpdateStatusBar;
+    window.daUpdateStatusBar = function () {
+      const r = baseStatus.apply(this, arguments);
+      const bar = document.getElementById('daStatusBar');
+      if (bar) {
+        const left = bar.querySelector('.da-sb-left');
+        bar.classList.toggle('da-sb-idle', !left || left.textContent === 'Ready');
+      }
+      return r;
+    };
+  }
+
   window.daCtrlSelect = { isHeld: () => held, setHeld };
 })();
