@@ -341,17 +341,29 @@
     }).join('');
     node.querySelector('#mfgCnt').textContent = its.filter(function (m) { return !m.v; }).length + ' / ' + MAX + ' images' + (its.some(function (m) { return m.v; }) ? ' · 1 video' : '');
   }
+  // Free plan: 1 image, no video. The database enforces the same (supabase/20-free-plan.sql).
+  function isPro() {
+    var sb = window.sarvarcSupabase;
+    if (!sb) return Promise.resolve(false);
+    return sb.from('user_plans').select('plan,pro_until').maybeSingle()
+      .then(function (r) { var d = r.data; return !!(d && d.plan === 'pro' && (!d.pro_until || new Date(d.pro_until) > new Date())); }, function () { return false; });
+  }
   function add(list) {
+    var files = Array.prototype.slice.call(list); // copy now: the file input is cleared right after
+    isPro().then(function (pro) { addImages(files, pro ? MAX : 1); });
+  }
+  function addImages(list, max) {
     var f = cur(); if (!f) return;
-    var g = G(f, true), room = MAX - g.items.filter(function (x) { return !x.v; }).length;
-    if (room <= 0) { say('Up to ' + MAX + ' images. Remove one to add another.'); return; }
+    var g = G(f, true), room = max - g.items.filter(function (x) { return !x.v; }).length;
+    if (room <= 0) { say(max === 1 ? 'The free plan allows 1 image. Remove it to add another.' : 'Up to ' + MAX + ' images. Remove one to add another.'); return; }
+    var skipped = list.length > room && max === 1;
     Array.prototype.slice.call(list, 0, room).forEach(function (file) {
       var rd = new FileReader();
       rd.onload = function () {
         var im = new Image();
         im.onerror = function () { say('Couldn’t read ' + file.name + '. Please save it as JPG or PNG and try again.'); };
         im.onload = function () {
-          if (g.items.filter(function (x) { return !x.v; }).length >= MAX) return;
+          if (g.items.filter(function (x) { return !x.v; }).length >= max) return;
           var W = im.naturalWidth || 1200, H = im.naturalHeight || 800, k = Math.min(1, 1280 / Math.max(W, H));
           var c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
           c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
@@ -359,7 +371,7 @@
           var id = 'gal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           blobs[id] = s; persist();
           g.items.push({ id: id, cap: file.name.replace(/\.[^.]+$/, '').slice(0, 60), r: W / H });
-          say(''); changed(f, true);
+          say(skipped ? 'Added 1 image. The free plan allows only 1.' : ''); changed(f, true);
         };
         im.src = rd.result;
       };
@@ -369,6 +381,12 @@
   // ---- looping video (one per form): MP4/WebM, max 3 MB, up to 20 sec, stored like the images ----
   var VMAX_MB = 3, VMAX_SEC = 20;
   function addVideo(list) {
+    var files = Array.prototype.slice.call(list);
+    isPro().then(function (pro) {
+      if (pro) addProVideo(files); else say('Video is not available on the free plan.');
+    });
+  }
+  function addProVideo(list) {
     var f = cur(), file = list && list[0]; if (!f || !file) return;
     var isMp4 = /^video\/mp4$/.test(file.type) || (!file.type && /\.mp4$/i.test(file.name));
     var isWebm = /^video\/webm$/.test(file.type) || (!file.type && /\.webm$/i.test(file.name));
