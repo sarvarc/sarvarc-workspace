@@ -3,7 +3,8 @@
   var BILLING_URL = 'https://sarvarc-billing.sarvarcworkspace.workers.dev'; // your billing Worker address, no slash at the end (sarvarc-billing-worker/README.md)
   var box = document.createElement('div'), state = null, busy = false, last = 0;
   box.setAttribute('role', 'status');
-  box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9000;max-width:280px;padding:12px 14px;border-radius:10px;background:#fff;color:#111;border:1px solid #d5d9e0;box-shadow:0 6px 24px rgba(0,0,0,.15);font-size:13px;display:none';
+  // Sits just above the Kadessa (K) button so the two never overlap. Uses the app's theme colours.
+  box.style.cssText = 'position:fixed;right:20px;bottom:92px;z-index:8000;display:none;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-radius:999px;background:var(--bg2,#fff);color:var(--text,#111);border:1px solid var(--border2,#cfd6e0);box-shadow:0 4px 18px rgba(0,0,0,.12);font-family:inherit;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;max-width:calc(100vw - 40px)';
   document.body.appendChild(box);
 
   function visible() { var b = document.getElementById('mfPublishBtn'); return !!(b && b.offsetParent); }
@@ -55,17 +56,21 @@
   function render() {
     if (!state || !visible() || (state.pro && !state.sub)) { box.style.display = 'none'; return; }
     var left = Math.max(0, 5 - state.used);
-    var text = state.pro ? 'You are on Plus.' : left === 0 ? 'Your free responses are used up. Upgrade to Plus to keep receiving them.'
-      : left + ' free response' + (left === 1 ? '' : 's') + ' left.';
-    box.textContent = text;
+    var text = state.pro ? 'Plus active' : left === 0 ? 'Free responses used up' : left + ' free response' + (left === 1 ? '' : 's') + ' left';
+    box.textContent = '';
+    var label = document.createElement('span');
+    label.textContent = text;
+    label.style.cssText = 'overflow:hidden;text-overflow:ellipsis';
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = state.pro ? '' : 'btn-primary';
-    b.style.cssText = 'display:block;margin-top:8px;cursor:pointer';
-    b.textContent = state.pro ? 'Cancel subscription' : 'Upgrade for ₹299 a month';
+    b.textContent = state.pro ? 'Cancel plan' : 'Upgrade · ₹299/mo';
+    b.style.cssText = state.pro
+      ? 'border:1px solid var(--border2,#cfd6e0);background:transparent;color:var(--text2,#555);padding:6px 12px;border-radius:999px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer'
+      : 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:7px 14px;border-radius:999px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer';
     b.onclick = state.pro ? cancel : upgrade;
+    box.appendChild(label);
     box.appendChild(b);
-    box.style.display = 'block';
+    box.style.display = 'flex';
   }
 
   setInterval(function () {
