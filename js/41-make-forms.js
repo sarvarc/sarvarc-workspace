@@ -2701,6 +2701,8 @@ async function mfPublishForm() {
   const mfWantSlug = mfLinkNameClean(f.linkName);
   const mfNameErr = mfLinkNameError(mfWantSlug);
   if (mfNameErr) { toast('Link name: ' + mfNameErr, 'error'); return; }
+  // Ask the cloud once more before publishing, so a live form never gets a second link.
+  if (!f.publishedId) { try { await mfRelinkFromCloud(); } catch (e) {} }
   if (f.publishedId && mfWantSlug && mfWantSlug !== f.shareSlug) {
     if (!confirm('Change the link to "' + SARVARC_FORMS_PUBLIC_BASE_URL.replace(/^https?:\/\//, '') + '/' + mfWantSlug + '"?\n\nThe old link will stop working, so anyone who has it will need the new one.')) return;
   }
@@ -5846,7 +5848,26 @@ mfRenderFormsGrid();
 // responses were collected on the server in the meantime. Runs on every
 // normal page boot too (harmless no-op when nothing's disconnected), which
 // is exactly what fires right after Sessions' own location.reload().
-if (typeof mfReconcilePublishState === 'function') mfReconcilePublishState();
+// Supabase is created by js/47, which loads AFTER this file. Calling the relink right here
+// found no client and gave up silently, so wait for the page to finish loading.
+async function mfRefreshPublishState() {
+  await mfReconcilePublishState();
+  if (mfGetCurrentForm()) mfRenderResponsesList(); // also redraws the tracker
+}
+function mfWatchPublishState() {
+  mfRefreshPublishState();
+  if (typeof sarvarcSupabase !== 'undefined' && sarvarcSupabase && sarvarcSupabase.auth.onAuthStateChange) {
+    sarvarcSupabase.auth.onAuthStateChange(function (event) {
+      // setTimeout: Supabase calls made directly inside this callback can hang.
+      if (event === 'SIGNED_IN') setTimeout(mfRefreshPublishState, 0);
+    });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) mfRefreshPublishState();
+  });
+}
+if (document.readyState === 'complete') mfWatchPublishState();
+else window.addEventListener('load', mfWatchPublishState);
 
 window.mfReconcilePublishState = mfReconcilePublishState;
 window.mfRelinkFromCloud = mfRelinkFromCloud;
