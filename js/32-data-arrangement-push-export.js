@@ -4044,6 +4044,7 @@ async function pdfedApplyReportRefinement(opts) {
 }
 
 async function pdfedRunRefineReportFromModal() {
+  if (window.sarvarcRefineGate && !(await window.sarvarcRefineGate())) return;
   swTrack('refine_report_run', {
     theme: pdfedRefineState.theme || 'general',
     align: pdfedRefineState.align || 'left',

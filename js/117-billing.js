@@ -98,12 +98,12 @@
 
   // Kadessa is part of Plus: without it, her button shows the upgrade card. (The Kadessa Worker enforces the same.)
   var pass = false;
-  function lockCard() {
+  function lockCard(title, text) {
     if (document.getElementById('kadessaLock')) return;
     var card = document.createElement('div'); card.id = 'kadessaLock'; card.setAttribute('role', 'dialog');
     card.style.cssText = 'position:fixed;right:20px;bottom:92px;z-index:2147483000;width:280px;max-width:calc(100vw - 40px);padding:18px;border-radius:16px;background:var(--bg2,#fff);color:var(--text,#111);border:1px solid var(--border2,#cfd6e0);box-shadow:0 12px 34px rgba(0,20,60,.3);font:13px/1.5 Inter,sans-serif;display:grid;gap:10px';
-    var h = document.createElement('b'); h.textContent = 'Kadessa is part of SARVARC Plus';
-    var p = document.createElement('span'); p.textContent = 'Unlock your AI assistant for ₹299 a month. Cancel anytime.';
+    var h = document.createElement('b'); h.textContent = title || 'Kadessa is part of SARVARC Plus';
+    var p = document.createElement('span'); p.textContent = text || 'Unlock your AI assistant for ₹299 a month. Cancel anytime.';
     var go = document.createElement('button'), no = document.createElement('button');
     go.type = no.type = 'button';
     go.textContent = 'Upgrade · ₹299/mo'; no.textContent = 'Not now';
@@ -123,6 +123,36 @@
     // Not logged in or the check failed: let her open; the Worker still refuses non-Plus accounts.
     load().then(function (st) { if (!st || st.pro) open(); else lockCard(); }, open);
   }, true);
+
+  // Refine Report: 1 free run as a guest, then 1 every 24 hours on a free account, unlimited on Plus.
+  // The guest run is remembered in this browser only; the account run is counted in Supabase (22-free-refine.sql).
+  var GUEST = 'sarvarcGuestRefineUsed', checking = false;
+  window.sarvarcRefineGate = async function () {
+    if (checking) return false;
+    checking = true;
+    try {
+      var sb = window.sarvarcSupabase;
+      var s = await sb.auth.getSession();
+      if (!s.data.session) {
+        var used = false;
+        try { used = !!localStorage.getItem(GUEST); if (!used) localStorage.setItem(GUEST, '1'); } catch (e) {}
+        if (!used) return true;
+        pdfedCloseRefineModal();
+        sarvarcAuthOpenModal('signup');
+        document.getElementById('sarvarcAuthNote').textContent = 'You have used your free Refine Report. Log in or sign up to get one free every 24 hours.';
+        return false;
+      }
+      var r = await sb.rpc('use_free_refine');
+      if (r.error) throw r.error;
+      if (r.data === true) return true;
+      pdfedCloseRefineModal();
+      lockCard('You have used today’s free Refine Report', 'Your next free one unlocks 24 hours after your last. For unlimited, get SARVARC Plus at ₹299 a month.');
+      return false;
+    } catch (e) {
+      toast('Could not check your plan. Please try again.', 'error');
+      return false;
+    } finally { checking = false; }
+  };
 
   setInterval(function () {
     if (!visible()) { box.style.display = 'none'; return; }
