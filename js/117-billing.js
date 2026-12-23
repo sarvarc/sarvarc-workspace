@@ -2,6 +2,15 @@
 (function () {
   var BILLING_URL = 'https://sarvarc-billing.sarvarcworkspace.workers.dev'; // your billing Worker address, no slash at the end (sarvarc-billing-worker/README.md)
   var box = document.createElement('div'), state = null, busy = false, last = 0;
+  // The landing page "Get Plus" button opens /workspace?plan=plus. Remember it, so checkout opens after login.
+  var WANT = 'sarvarcWantPlus';
+  try {
+    if (/[?&]plan=plus(&|$)/.test(location.search)) localStorage.setItem(WANT, String(Date.now()));
+  } catch (e) {}
+  function wantsPlus() {
+    try { var t = +localStorage.getItem(WANT); return !!t && Date.now() - t < 6 * 3600 * 1000; } catch (e) { return false; }
+  }
+  function clearWant() { try { localStorage.removeItem(WANT); } catch (e) {} }
   box.setAttribute('role', 'status');
   // Sits just above the Kadessa (K) button so the two never overlap. Uses the app's theme colours.
   box.style.cssText = 'position:fixed;right:20px;bottom:92px;z-index:8000;display:none;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-radius:999px;background:var(--bg2,#fff);color:var(--text,#111);border:1px solid var(--border2,#cfd6e0);box-shadow:0 4px 18px rgba(0,0,0,.12);font-family:inherit;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;max-width:calc(100vw - 40px)';
@@ -33,8 +42,10 @@
     try {
       var d = await call('/subscribe');
       new window.Razorpay({
+        modal: { ondismiss: clearWant },
         key: d.keyId, subscription_id: d.subscriptionId, name: 'SARVARC Workspace', description: 'Plus, Rs 299 a month',
         handler: function () {
+          clearWant();
           toast('Payment received. Turning Plus on…', 'info');
           var tries = 0, t = setInterval(function () {
             load().then(function (st) {
@@ -79,4 +90,15 @@
     last = Date.now();
     load().then(render, function () {});
   }, 2000);
+
+  // Came from the landing page: once logged in and not on Plus yet, open checkout once.
+  setInterval(function () {
+    if (!wantsPlus() || busy) return;
+    load().then(function (st) {
+      if (!st) return;                       // not logged in yet: keep waiting
+      if (st.pro) { clearWant(); return; }   // already Plus
+      clearWant();                           // open checkout only once
+      upgrade();
+    }, function () {});
+  }, 4000);
 })();
