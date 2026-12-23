@@ -41,9 +41,21 @@
     if (busy) return; busy = true;
     try {
       var d = await call('/subscribe');
+      // Name and email from the login, so the payment window does not ask for them again.
+      var who = {};
+      try {
+        var sess = await window.sarvarcSupabase.auth.getSession();
+        var u = (sess.data.session && sess.data.session.user) || {}, md = u.user_metadata || {};
+        who = { name: md.full_name || md.name || '', email: u.email || '' };
+      } catch (e) {}
       new window.Razorpay({
         modal: { ondismiss: clearWant },
-        key: d.keyId, subscription_id: d.subscriptionId, name: 'SARVARC Workspace', description: 'Plus, Rs 299 a month',
+        key: d.keyId, subscription_id: d.subscriptionId,
+        name: 'SARVARC Workspace',
+        description: 'Plus · ₹299 a month · cancel anytime',
+        image: 'https://sarvarc.com/workspace-apple-touch-icon.png', // the Workspace icon (same file as the Workspace's own apple-touch-icon)
+        prefill: who,
+        theme: { color: '#1A4FD8', backdrop_color: 'rgba(7,16,46,0.72)' },
         handler: function () {
           clearWant();
           toast('Payment received. Turning Plus on…', 'info');
