@@ -4237,7 +4237,8 @@
           if (kind === 'live' && !(typeof pdfed !== 'undefined' && pdfed.active >= 0 && pdfed.pages[pdfed.active])){
             kind = 'place'; notes.push('No page is open, so I placed it as a still on a new page instead of a live clip.');
           }
-          await api.output(kind);
+          if (kind === 'form-image' || kind === 'form-video') notes.push(await window.sppSendToForm(p.form, kind === 'form-video'));
+          else await api.output(kind);
         }
         return notes.length ? { say: notes.join(' ') } : null;
       },
@@ -4253,7 +4254,7 @@
         if (p.texts) bits.push('write the texts');
         if (p.tour) bits.push('preview the motions');
         if (p.playback || p.time !== undefined) bits.push('control playback');
-        if (p.output) bits.push({ png: 'download a PNG', video: 'record the video', place: 'place it on the page', live: 'place it as a live clip' }[p.output] || 'export');
+        if (p.output) bits.push({ png: 'download a PNG', video: 'record the video', place: 'place it on the page', live: 'place it as a live clip', 'form-image': 'add it to the form gallery as an image', 'form-video': 'add it to the form gallery as a video' }[p.output] || 'export');
         return 'In Showcase: ' + (bits.length ? bits.join(', ') : 'open it') + '.';
       }
     },

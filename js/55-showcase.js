@@ -2799,13 +2799,13 @@
     $('sppProgTxt').textContent = 'Preparing your video…';
     try {
       try { if (S.o.fontName) await fontKick(S.o.fontName); } catch (e) {}
-      var d = EXPORT[S.o.ratio], cw = d[0] - d[0] % 2, ch = d[1] - d[1] % 2, cv = mk(cw, ch), ctx = cv.getContext('2d');
+      var sink = S.sink, d = EXPORT[S.o.ratio], sk = sink ? Math.min(1, 1280 / Math.max(d[0], d[1])) : 1, cw = Math.round(d[0] * sk / 2) * 2, ch = Math.round(d[1] * sk / 2) * 2, cv = mk(cw, ch), ctx = cv.getContext('2d');
       capLoops();
-      var secs = S.o.secs, loops = Math.max(1, Math.min(+$('sppLoops').value || 1, Math.floor(REEL_MAX / secs + 1e-6)));
+      var secs = S.o.secs, loops = sink ? 1 : Math.max(1, Math.min(+$('sppLoops').value || 1, Math.floor(REEL_MAX / secs + 1e-6)));
       // Prefer 60 fps (matches how smooth the preview is), fall back to 30 fps if this computer cannot encode it at this size.
-      var chosen = null, fpsTry = [60, 30], codecs = ['avc1.64002A', 'avc1.640033', 'avc1.4D002A', 'avc1.42002A'];
+      var chosen = null, fpsTry = sink ? [30] : [60, 30], codecs = ['avc1.64002A', 'avc1.640033', 'avc1.4D002A', 'avc1.42002A'];
       for (var a = 0; a < fpsTry.length && !chosen; a++) {
-        var f0 = fpsTry[a], br = Math.round(Math.max(5e6, Math.min(20e6, cw * ch * f0 * 0.1)));
+        var f0 = fpsTry[a], br = sink ? sink.br : Math.round(Math.max(5e6, Math.min(20e6, cw * ch * f0 * 0.1)));
         for (var b = 0; b < codecs.length; b++) {
           var sup = null;
           try { sup = await VideoEncoder.isConfigSupported({ codec: codecs[b], width: cw, height: ch, bitrate: br, framerate: f0 }); } catch (e) { sup = null; }
@@ -2844,8 +2844,8 @@
       muxer.finalize();
       var blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
       if (!blob.size) throw new Error('The encoder produced an empty file');
-      save(blob, 'showcase.mp4');
-      say('Video saved as .mp4 (' + fps + ' fps)', 'success');
+      if (sink) sink.blob = blob;
+      else { save(blob, 'showcase.mp4'); say('Video saved as .mp4 (' + fps + ' fps)', 'success'); }
       saved = true;
     } catch (err) {
       console.warn('[Showcase] offline MP4 render failed, using the live recorder instead', err);
@@ -2859,6 +2859,27 @@
     }
     return saved;
   }
+  // For "Add to Form": returns a video File that fits maxBytes, re-rendering at a lower bitrate if needed.
+  window.sppVideoForForm = async function (maxBytes, maxSecs) {
+    if (S.recording) throw new Error('Showcase is still exporting');
+    if (!hasArt()) throw new Error('Add a photo first');
+    if (S.o.secs > maxSecs + 0.05) throw new Error('This motion is ' + Math.round(S.o.secs) + ' sec. Shorten it to ' + maxSecs + ' sec or less.');
+    var br = Math.round(Math.min(5e6, maxBytes * 8 * 0.88 / S.o.secs));
+    for (var n = 0; n < 3; n++, br = Math.round(br * 0.65)) {
+      var sink = { br: br, blob: null }; S.sink = sink;
+      try { await window.sppExportVideo(); } finally { S.sink = null; }
+      if (!sink.blob) throw new Error('The video could not be created');
+      if (sink.blob.size <= maxBytes) {
+        var type = /mp4/.test(sink.blob.type) ? 'video/mp4' : 'video/webm';
+        return new File([sink.blob], 'Showcase.' + type.slice(6), { type: type });
+      }
+    }
+    throw new Error('Could not fit the video in the size limit. Try a shorter motion.');
+  };
+  window.sppStillForForm = function () {
+    if (!hasArt()) return Promise.reject(new Error('Add a photo first'));
+    return new Promise(function (res, rej) { renderStill(!!window.sarvarcApplyFreeWatermark).toBlob(function (b) { b ? res(new File([b], 'Showcase.png', { type: 'image/png' })) : rej(new Error('Could not create the image')); }, 'image/png'); });
+  };
   window.sppExportVideo = async function () {
     if (S.recording) return;
     if (!hasArt()) { say('Add a photo first', 'info'); return; }
@@ -2881,12 +2902,12 @@
     $('sppProg').classList.add('on');
     try {
       try { if (S.o.fontName) await fontKick(S.o.fontName); } catch (e) {}
-      var d = EXPORT[S.o.ratio], cv = mk(d[0], d[1]), ctx = cv.getContext('2d'), fps = 30;
+      var sink = S.sink, d = EXPORT[S.o.ratio], sk = sink ? Math.min(1, 1280 / Math.max(d[0], d[1])) : 1, cv = mk(Math.round(d[0] * sk / 2) * 2, Math.round(d[1] * sk / 2) * 2), ctx = cv.getContext('2d'), fps = 30;
       var mime = typeof pdfedClipPickMime === 'function' ? pdfedClipPickMime() : ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0] || '';
-      capLoops(); var loops = Math.max(1, Math.min(+$('sppLoops').value || 1, Math.floor(REEL_MAX / S.o.secs + 1e-6))), totalMs = S.o.secs * loops * 1000;
+      capLoops(); var loops = sink ? 1 : Math.max(1, Math.min(+$('sppLoops').value || 1, Math.floor(REEL_MAX / S.o.secs + 1e-6))), totalMs = S.o.secs * loops * 1000;
       var stream = cv.captureStream(0), track = stream.getVideoTracks()[0], manual = !!(track && typeof track.requestFrame === 'function');
       if (!manual) stream = cv.captureStream(fps);
-      try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : undefined); }
+      try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: sink ? sink.br : 8000000 } : undefined); }
       catch (e1) { rec = new MediaRecorder(stream); }                 // let the browser pick its own format
       var chunks = [];
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
@@ -2917,8 +2938,8 @@
       var type = (rec.mimeType || mime || 'video/webm'), ext = /mp4/.test(type) ? 'mp4' : 'webm';
       var blob = new Blob(chunks, { type: type });
       if (!blob.size) throw new Error('The recorder produced an empty file');
-      save(blob, 'showcase.' + ext);
-      say('Video saved as .' + ext, 'success');
+      if (sink) sink.blob = blob;
+      else { save(blob, 'showcase.' + ext); say('Video saved as .' + ext, 'success'); }
     } catch (err) {
       console.error('Showcase video failed', err);
       try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e2) {}

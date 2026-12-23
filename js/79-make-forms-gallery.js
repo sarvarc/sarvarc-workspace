@@ -324,7 +324,7 @@
     });
     document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.mfr-btn[data-sec="gallery"]')) setTimeout(render, 0); });
   }
-  function changed(f) { window.mfTouch(f); render(); refresh(active(f)); }
+  function changed(f) { window.mfTouch(f); render(); refresh(active(cur())); }
   function render() {
     if (!node) return;
     var f = cur(), g = G(f); shownId = f && f.id;
@@ -352,16 +352,17 @@
     var files = Array.prototype.slice.call(list); // copy now: the file input is cleared right after
     isPro().then(function (pro) { addImages(files, pro ? MAX : 1); });
   }
-  function addImages(list, max) {
-    var f = cur(); if (!f) return;
+  function addImages(list, max, form, done) {
+    var f = form || cur(); if (!f) return;
+    function fail(m) { say(m); if (done) done(m); }
     var g = G(f, true), room = max - g.items.filter(function (x) { return !x.v; }).length;
-    if (room <= 0) { say(max === 1 ? 'The free plan allows 1 image. Remove it to add another.' : 'Up to ' + MAX + ' images. Remove one to add another.'); return; }
+    if (room <= 0) { fail(max === 1 ? 'The free plan allows 1 image. Remove it to add another.' : 'Up to ' + MAX + ' images. Remove one to add another.'); return; }
     var skipped = list.length > room && max === 1;
     Array.prototype.slice.call(list, 0, room).forEach(function (file) {
       var rd = new FileReader();
       rd.onload = function () {
         var im = new Image();
-        im.onerror = function () { say('Couldn’t read ' + file.name + '. Please save it as JPG or PNG and try again.'); };
+        im.onerror = function () { fail('Couldn’t read ' + file.name + '. Please save it as JPG or PNG and try again.'); };
         im.onload = function () {
           if (g.items.filter(function (x) { return !x.v; }).length >= max) return;
           var W = im.naturalWidth || 1200, H = im.naturalHeight || 800, k = Math.min(1, 1280 / Math.max(W, H));
@@ -371,7 +372,7 @@
           var id = 'gal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           blobs[id] = s; persist();
           g.items.push({ id: id, cap: file.name.replace(/\.[^.]+$/, '').slice(0, 60), r: W / H });
-          say(skipped ? 'Added 1 image. The free plan allows only 1.' : ''); changed(f, true);
+          say(skipped ? 'Added 1 image. The free plan allows only 1.' : ''); changed(f, true); if (done) done('');
         };
         im.src = rd.result;
       };
@@ -386,8 +387,8 @@
       if (pro) addProVideo(files); else say('Video is not available on the free plan.');
     });
   }
-  function addProVideo(list) {
-    var f = cur(), file = list && list[0]; if (!f || !file) return;
+  function addProVideo(list, form, done) {
+    var f = form || cur(), file = list && list[0]; if (!f || !file) return;
     var isMp4 = /^video\/mp4$/.test(file.type) || (!file.type && /\.mp4$/i.test(file.name));
     var isWebm = /^video\/webm$/.test(file.type) || (!file.type && /\.webm$/i.test(file.name));
     if (!isMp4 && !isWebm) { say('Please use an MP4 or WebM video.'); return; }
@@ -395,7 +396,7 @@
     if (mb > VMAX_MB) { say('Too big: ' + mb.toFixed(1) + ' MB. The limit is ' + VMAX_MB + ' MB so the form stays smooth. Compress it to 720p and try again.'); return; }
     var g = G(f, true), url = URL.createObjectURL(file), t = document.createElement('video');
     t.muted = true; t.preload = 'auto'; t.playsInline = true;
-    function bail(m) { try { URL.revokeObjectURL(url); } catch (e) {} say(m); }
+    function bail(m) { try { URL.revokeObjectURL(url); } catch (e) {} say(m); if (done) done(m); }
     t.onerror = function () { bail('Couldn’t read this video. Please use an MP4 (H.264) or WebM.'); };
     t.onloadedmetadata = function () {
       if (t.duration > VMAX_SEC) { bail('Too long: ' + Math.round(t.duration) + ' sec. The limit is ' + VMAX_SEC + ' sec.'); return; }
@@ -418,7 +419,7 @@
         g.items.unshift({ id: id, v: 1, cap: '', r: W / H, mb: +mb.toFixed(1), sec: Math.round(t.duration) });
         try { URL.revokeObjectURL(url); } catch (e) {}
         say(''); toastMsg('Video added' + (H > 720 ? '. Tip: 720p plays smoother on phones.' : '.'), 'info');
-        changed(f, true);
+        changed(f, true); if (done) done('');
       };
       rd.readAsDataURL(file);
     };
@@ -426,4 +427,16 @@
   }
   window.mfGalleryNode = function () { if (!node) { build(); render(); } return node; };
   window.mfGalReady = ready;
+  window.mfGalIsPro = isPro;
+  window.mfGalLimits = { bytes: VMAX_MB * 1048576, secs: VMAX_SEC };
+  window.mfGalSend = function (form, file) {
+    return ready.then(isPro).then(function (pro) {
+      var video = /^video/.test(file.type);
+      if (video && !pro) throw new Error('Video is part of SARVARC Plus.');
+      return new Promise(function (res, rej) {
+        var done = function (m) { m ? rej(new Error(m)) : res(); };
+        if (video) addProVideo([file], form, done); else addImages([file], pro ? MAX : 1, form, done);
+      });
+    });
+  };
 })();
