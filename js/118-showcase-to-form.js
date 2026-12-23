@@ -21,6 +21,7 @@
     var title = function (f) { return f.title || 'Untitled form'; };
     var hit = q ? forms.filter(function (f) { return title(f).toLowerCase() === q; })
       : forms.filter(function (f) { return f.id === window.mfState.currentId; });
+    if (q && !hit.length) hit = forms.filter(function (f) { return String(f.id).toLowerCase() === q; });
     if (q && !hit.length) hit = forms.filter(function (f) { return title(f).toLowerCase().indexOf(q) !== -1; });
     if (!q && !hit.length && forms.length === 1) hit = forms;
     if (hit.length !== 1) return Promise.resolve(forms.length ? 'Which form should I add it to? You have: ' + forms.map(title).slice(0, 12).join(', ') + '.' : 'You have no forms yet. Create one in Make Forms first.');
