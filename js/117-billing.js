@@ -96,6 +96,34 @@
     box.style.display = 'flex';
   }
 
+  // Kadessa is part of Plus: without it, her button shows the upgrade card. (The Kadessa Worker enforces the same.)
+  var pass = false;
+  function lockCard() {
+    if (document.getElementById('kadessaLock')) return;
+    var card = document.createElement('div'); card.id = 'kadessaLock'; card.setAttribute('role', 'dialog');
+    card.style.cssText = 'position:fixed;right:20px;bottom:92px;z-index:2147483000;width:280px;max-width:calc(100vw - 40px);padding:18px;border-radius:16px;background:var(--bg2,#fff);color:var(--text,#111);border:1px solid var(--border2,#cfd6e0);box-shadow:0 12px 34px rgba(0,20,60,.3);font:13px/1.5 Inter,sans-serif;display:grid;gap:10px';
+    var h = document.createElement('b'); h.textContent = 'Kadessa is part of SARVARC Plus';
+    var p = document.createElement('span'); p.textContent = 'Unlock your AI assistant for ₹299 a month. Cancel anytime.';
+    var go = document.createElement('button'), no = document.createElement('button');
+    go.type = no.type = 'button';
+    go.textContent = 'Upgrade · ₹299/mo'; no.textContent = 'Not now';
+    go.style.cssText = 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:10px;border-radius:999px;font:700 13px Inter,sans-serif;cursor:pointer';
+    no.style.cssText = 'border:0;background:transparent;color:var(--text2,#555);cursor:pointer;font:600 12px Inter,sans-serif';
+    go.onclick = function () { card.remove(); upgrade(); };
+    no.onclick = function () { card.remove(); };
+    [h, p, go, no].forEach(function (n) { card.appendChild(n); });
+    document.body.appendChild(card);
+  }
+  document.addEventListener('click', function (e) {
+    var k = e.target && e.target.closest && e.target.closest('#kadessa-launcher');
+    var panel = document.getElementById('kadessa-panel');
+    if (!k || pass || (panel && panel.classList.contains('open'))) return;
+    e.preventDefault(); e.stopPropagation();
+    function open() { pass = true; k.click(); pass = false; }
+    // Not logged in or the check failed: let her open; the Worker still refuses non-Plus accounts.
+    load().then(function (st) { if (!st || st.pro) open(); else lockCard(); }, open);
+  }, true);
+
   setInterval(function () {
     if (!visible()) { box.style.display = 'none'; return; }
     if (Date.now() - last < 30000) return render();
