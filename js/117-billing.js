@@ -3,14 +3,15 @@
   var BILLING_URL = 'https://sarvarc-billing.sarvarcworkspace.workers.dev'; // your billing Worker address, no slash at the end (sarvarc-billing-worker/README.md)
   var box = document.createElement('div'), state = null, busy = false, last = 0;
   // The landing page "Get Plus" button opens /workspace?plan=plus. Remember it, so checkout opens after login.
-  var WANT = 'sarvarcWantPlus';
+  var WANT = 'sarvarcWantPlus', WANTK = 'sarvarcWantKadessa';
   try {
+    if (/[?&]plan=kadessa(&|$)/.test(location.search)) localStorage.setItem(WANTK, String(Date.now()));
     if (/[?&]plan=plus(&|$)/.test(location.search)) localStorage.setItem(WANT, String(Date.now()));
   } catch (e) {}
-  function wantsPlus() {
-    try { var t = +localStorage.getItem(WANT); return !!t && Date.now() - t < 6 * 3600 * 1000; } catch (e) { return false; }
+  function wants(key) {
+    try { var t = +localStorage.getItem(key); return !!t && Date.now() - t < 6 * 3600 * 1000; } catch (e) { return false; }
   }
-  function clearWant() { try { localStorage.removeItem(WANT); } catch (e) {} }
+  function clearWant() { try { localStorage.removeItem(WANT); localStorage.removeItem(WANTK); } catch (e) {} }
   box.setAttribute('role', 'status');
   // Sits just above the Kadessa (K) button so the two never overlap. Uses the app's theme colours.
   box.style.cssText = 'position:fixed;right:20px;bottom:92px;z-index:8000;display:none;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-radius:999px;background:var(--bg2,#fff);color:var(--text,#111);border:1px solid var(--border2,#cfd6e0);box-shadow:0 4px 18px rgba(0,0,0,.12);font-family:inherit;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;max-width:calc(100vw - 40px)';
@@ -21,10 +22,11 @@
   async function load() {
     var sb = window.sarvarcSupabase; if (!sb) return (state = null);
     var s = await sb.auth.getSession(); if (!s.data.session) return (state = null);
-    var r = await sb.from('user_plans').select('plan,pro_until,free_responses_used,razorpay_subscription_id').maybeSingle();
+    var r = await sb.from('user_plans').select('plan,pro_until,free_responses_used,razorpay_subscription_id,kadessa_plus').maybeSingle();
     if (r.error) return (state = null);
     var d = r.data || {};
     state = { pro: d.plan === 'pro' && (!d.pro_until || new Date(d.pro_until) > new Date()), used: d.free_responses_used || 0, sub: d.razorpay_subscription_id };
+    state.kadessa = state.pro && d.kadessa_plus === true;
     return state;
   }
 
@@ -36,11 +38,12 @@
     return body;
   }
 
-  async function upgrade() {
+  async function upgrade(tier) {
+    var smart = tier === 'kadessa';
     if (!BILLING_URL || !window.Razorpay) return toast('Payments are not available right now.', 'error');
     if (busy) return; busy = true;
     try {
-      var d = await call('/subscribe');
+      var d = await call(smart ? '/subscribe?tier=kadessa' : '/subscribe');
       // Name and email from the login, so the payment window does not ask for them again.
       var who = {};
       try {
@@ -52,7 +55,7 @@
         modal: { ondismiss: clearWant },
         key: d.keyId, subscription_id: d.subscriptionId,
         name: 'SARVARC Workspace',
-        description: 'Plus · ₹299 a month · cancel anytime',
+        description: smart ? 'Plus With Kadessa · ₹499 a month · cancel anytime' : 'Plus · ₹299 a month · cancel anytime',
         image: 'https://sarvarc.com/workspace-apple-touch-icon.png', // the Workspace icon (same file as the Workspace's own apple-touch-icon)
         prefill: who,
         theme: { color: '#1A4FD8', backdrop_color: 'rgba(7,16,46,0.72)' },
@@ -61,7 +64,7 @@
           toast('Payment received. Turning Plus on…', 'info');
           var tries = 0, t = setInterval(function () {
             load().then(function (st) {
-              if (st && st.pro) { clearInterval(t); toast('You are on Plus now.', 'success'); render(); }
+              if (st && (smart ? st.kadessa : st.pro)) { clearInterval(t); toast(smart ? 'You are on Plus With Kadessa now.' : 'You are on Plus now.', 'success'); render(); }
               else if (++tries > 20) { clearInterval(t); toast('Plus is taking longer than usual. Refresh in a few minutes.', 'info'); }
             });
           }, 3000);
@@ -93,6 +96,14 @@
     b.onclick = state.pro ? cancel : upgrade;
     box.appendChild(label);
     box.appendChild(b);
+    if (state.pro && !state.kadessa) {
+      var k = document.createElement('button');
+      k.type = 'button';
+      k.textContent = 'Smarter Kadessa · ₹499/mo';
+      k.style.cssText = 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:7px 14px;border-radius:999px;font:700 12px Inter,sans-serif;cursor:pointer';
+      k.onclick = function () { upgrade('kadessa'); };
+      box.appendChild(k);
+    }
     box.style.display = 'flex';
   }
 
@@ -175,12 +186,13 @@
 
   // Came from the landing page: once logged in and not on Plus yet, open checkout once.
   setInterval(function () {
-    if (!wantsPlus() || busy) return;
+    var smart = wants(WANTK);
+    if ((!smart && !wants(WANT)) || busy) return;
     load().then(function (st) {
       if (!st) return;                       // not logged in yet: keep waiting
-      if (st.pro) { clearWant(); return; }   // already Plus
+      if (smart ? st.kadessa : st.pro) { clearWant(); return; }   // already on it
       clearWant();                           // open checkout only once
-      upgrade();
+      upgrade(smart ? 'kadessa' : 'plus');
     }, function () {});
   }, 4000);
 })();
