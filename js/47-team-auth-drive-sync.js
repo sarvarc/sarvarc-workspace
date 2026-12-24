@@ -240,6 +240,24 @@
     } catch (e) { return false; }
   }
 
+  // Is this account on SARVARC Plus? Same rule as the database's is_pro().
+  // Fails closed: not signed in, or the check failed, counts as not Plus.
+  let sarvarcPlusSeen = { id: null, at: 0, plus: false };
+  window.sarvarcIsPlus = async function () {
+    try {
+      const { data: { session } } = await sarvarcSupabase.auth.getSession();
+      if (!session) return false;
+      const id = session.user && session.user.id;
+      if (sarvarcPlusSeen.id === id && Date.now() - sarvarcPlusSeen.at < 30000) return sarvarcPlusSeen.plus;
+      const r = await sarvarcSupabase.from('user_plans').select('plan,pro_until').maybeSingle();
+      if (r.error) return false;
+      const d = r.data || {};
+      const plus = d.plan === 'pro' && (!d.pro_until || new Date(d.pro_until) > new Date());
+      sarvarcPlusSeen = { id: id, at: Date.now(), plus: plus };
+      return plus;
+    } catch (e) { return false; }
+  };
+
   async function sarvarcDriveWorkerCall(mode, extra) {
     const { data: { session } } = await sarvarcSupabase.auth.getSession();
     if (!session) return null;

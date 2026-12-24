@@ -2416,6 +2416,7 @@
     a.href = url; a.download = sarvarcBrandFilename(smSanitizeFileNamePart(rec.name || 'project') + '.sw');
     document.body.appendChild(a); a.click();
     setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+    toast('Saved as .sw — loading it again needs SARVARC Plus.', 'info');
   }
 
   async function sarvarcTeamVersionDownload(pid, at) {

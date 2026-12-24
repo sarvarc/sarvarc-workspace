@@ -114,6 +114,18 @@
     [h, p, go, no].forEach(function (n) { card.appendChild(n); });
     document.body.appendChild(card);
   }
+  // For Plus-only actions: true if allowed, otherwise shows the sign-up box or the upgrade card.
+  window.sarvarcRequirePlus = async function (title, text) {
+    if (window.sarvarcIsPlus && await window.sarvarcIsPlus()) return true;
+    var s = window.sarvarcSupabase && await window.sarvarcSupabase.auth.getSession();
+    if (s && s.data.session) lockCard(title, text);
+    else if (typeof sarvarcAuthOpenModal === 'function') {
+      sarvarcAuthOpenModal('signup');
+      document.getElementById('sarvarcAuthNote').textContent = title + '. Log in or sign up first.';
+    }
+    return false;
+  };
+
   document.addEventListener('click', function (e) {
     var k = e.target && e.target.closest && e.target.closest('#kadessa-launcher');
     var panel = document.getElementById('kadessa-panel');

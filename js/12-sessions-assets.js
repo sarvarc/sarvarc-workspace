@@ -1389,6 +1389,8 @@ async function smExportSession(id) {
 // so a bad import can't silently clobber real data.
 async function smImportSessionFile(file) {
   if (!file) return;
+  if (!(window.sarvarcRequirePlus && await window.sarvarcRequirePlus(
+    'Importing session files is part of SARVARC Plus', 'Get Plus to load this file. ₹299 a month, cancel anytime.'))) return;
   try {
     const text = await file.text();
     const payload = JSON.parse(text);
@@ -1550,7 +1552,7 @@ async function smExportSW(id) {
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
-    if (typeof toast === 'function') toast('Saved "' + rec.name + '.sw" — send that file to the other PC.', 'success');
+    if (typeof toast === 'function') toast('Saved "' + rec.name + '.sw" — loading it again needs SARVARC Plus.', 'success');
   } catch (e) {
     console.warn('[Sessions] .sw export failed', e);
     if (typeof toast === 'function') toast('Could not create a .sw file for this session.', 'error');
@@ -1562,6 +1564,9 @@ async function smExportSW(id) {
 // existing one, exactly like importing a .json export does.
 async function smImportSWFile(file) {
   if (!file) return;
+  // Loading a .sw or .json file is part of SARVARC Plus. Saving one stays free.
+  if (!(window.sarvarcRequirePlus && await window.sarvarcRequirePlus(
+    'Opening .sw files is part of SARVARC Plus', 'Get Plus to load this file. ₹299 a month, cancel anytime.'))) return;
   try {
     const buf = await file.arrayBuffer();
     const payload = await smParseSWBytes(new Uint8Array(buf));
