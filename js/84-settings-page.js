@@ -21,14 +21,18 @@
   function stgSyncAccount() {
     var t = $('stgAccTitle'), d = $('stgAccDesc'), a = $('stgAccActions');
     if (!t || !d || !a) return;
+    // Buttons sit on their own line under the name, so neither gets squeezed.
+    a.parentElement.style.flexWrap = 'wrap'; t.parentElement.style.flexBasis = '100%'; a.style.flexWrap = 'wrap';
     var signedIn = !!window.__sarvarcSignedIn;
     if (signedIn) {
       var lbl = $('sarvarcAuthNavLabel');
       var name = (lbl && lbl.textContent || '').trim();
       t.textContent = name && name !== 'Log In' ? name : 'Logged in';
-      d.textContent = 'Your Forms, Saved Sessions and Teams are available.';
+      d.textContent = window.__sarvarcEmail ? 'Signed in as ' + window.__sarvarcEmail : 'Your Forms, Saved Sessions and Teams are available.';
       a.innerHTML =
-        '<button type="button" class="stg-btn" onclick="sarvarcSettingsOpenModal()">Edit profile</button>' +
+        '<button type="button" class="stg-btn" onclick="sarvarcSettingsOpenModal()">Profile &amp; password</button>' +
+        '<button type="button" class="stg-btn" onclick="sarvarcTeamOpenModal()">Team</button>' +
+        '<button type="button" class="stg-btn" onclick="sarvarcShowPlans()">My plan</button>' +
         '<button type="button" class="stg-btn" onclick="sarvarcAuthLogOut()">Log out</button>';
     } else {
       t.textContent = 'Not logged in';

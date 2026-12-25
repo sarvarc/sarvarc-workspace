@@ -2934,11 +2934,17 @@
           displayName = profile.full_name || profile.business_name;
         }
       } catch (e) { /* profiles table not reachable — fall back to email silently */ }
+      window.__sarvarcEmail = user.email || '';
+      const em = document.getElementById('sarvarcAuthNavEmail');
+      if (em) { em.textContent = user.email || ''; em.style.display = displayName === user.email ? 'none' : ''; }
       label.textContent = displayName;
-      btn.title = 'Logged in as ' + user.email + ' — click for settings or to log out';
+      btn.title = 'Logged in as ' + user.email + ' — click to open Settings';
       return displayName;
     } else {
       label.textContent = 'Log In';
+      window.__sarvarcEmail = '';
+      const em = document.getElementById('sarvarcAuthNavEmail');
+      if (em) { em.textContent = ''; em.style.display = 'none'; }
       btn.title = 'Log in or sign up';
       document.getElementById('sarvarcAuthMenu').style.display = 'none';
       return null;

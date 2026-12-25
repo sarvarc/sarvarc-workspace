@@ -428,8 +428,8 @@
   async function sarvarcAuthNavClick() {
     const { data: { user } } = await sarvarcSupabase.auth.getUser();
     if (user) {
-      const menu = document.getElementById('sarvarcAuthMenu');
-      menu.style.display = (menu.style.display === 'none') ? 'block' : 'none';
+      // Account, Team, plan and Log out all live on the Settings page.
+      navigate('settings');
     } else {
       sarvarcAuthOpenModal('login');
     }
