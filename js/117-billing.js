@@ -89,11 +89,11 @@
     label.style.cssText = 'overflow:hidden;text-overflow:ellipsis';
     var b = document.createElement('button');
     b.type = 'button';
-    b.textContent = state.pro ? 'Cancel plan' : 'Upgrade · ₹299/mo';
+    b.textContent = state.pro ? 'Cancel plan' : 'See plans';
     b.style.cssText = state.pro
       ? 'border:1px solid var(--border2,#cfd6e0);background:transparent;color:var(--text2,#555);padding:6px 12px;border-radius:999px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer'
       : 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:7px 14px;border-radius:999px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer';
-    b.onclick = state.pro ? cancel : upgrade;
+    b.onclick = state.pro ? cancel : function () { lockCard(); };
     box.appendChild(label);
     box.appendChild(b);
     if (state.pro && !state.kadessa) {
@@ -101,7 +101,7 @@
       k.type = 'button';
       k.textContent = 'Smarter Kadessa · ₹499/mo';
       k.style.cssText = 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:7px 14px;border-radius:999px;font:700 12px Inter,sans-serif;cursor:pointer';
-      k.onclick = function () { upgrade('kadessa'); };
+      k.onclick = function () { lockCard(); };
       box.appendChild(k);
     }
     box.style.display = 'flex';
@@ -111,19 +111,37 @@
   var pass = false;
   function lockCard(title, text) {
     if (document.getElementById('kadessaLock')) return;
-    var card = document.createElement('div'); card.id = 'kadessaLock'; card.setAttribute('role', 'dialog');
-    card.style.cssText = 'position:fixed;right:20px;bottom:92px;z-index:2147483000;width:280px;max-width:calc(100vw - 40px);padding:18px;border-radius:16px;background:var(--bg2,#fff);color:var(--text,#111);border:1px solid var(--border2,#cfd6e0);box-shadow:0 12px 34px rgba(0,20,60,.3);font:13px/1.5 Inter,sans-serif;display:grid;gap:10px';
-    var h = document.createElement('b'); h.textContent = title || 'Kadessa is part of SARVARC Plus';
-    var p = document.createElement('span'); p.textContent = text || 'Unlock your AI assistant for ₹299 a month. Cancel anytime.';
-    var go = document.createElement('button'), no = document.createElement('button');
-    go.type = no.type = 'button';
-    go.textContent = 'Upgrade · ₹299/mo'; no.textContent = 'Not now';
-    go.style.cssText = 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:10px;border-radius:999px;font:700 13px Inter,sans-serif;cursor:pointer';
-    no.style.cssText = 'border:0;background:transparent;color:var(--text2,#555);cursor:pointer;font:600 12px Inter,sans-serif';
-    go.onclick = function () { card.remove(); upgrade(); };
-    no.onclick = function () { card.remove(); };
-    [h, p, go, no].forEach(function (n) { card.appendChild(n); });
-    document.body.appendChild(card);
+    var shade = document.createElement('div'); shade.id = 'kadessaLock'; shade.setAttribute('role', 'dialog'); shade.setAttribute('aria-modal', 'true');
+    shade.style.cssText = 'position:fixed;inset:0;z-index:2147483000;overflow:auto;display:flex;padding:20px;background:rgba(7,16,46,.72);font:14px/1.6 Inter,sans-serif';
+    var panel = document.createElement('div');
+    panel.style.cssText = 'margin:auto;width:640px;max-width:100%;display:grid;gap:16px;text-align:center;color:#fff';
+    var h = document.createElement('b'); h.textContent = title || 'Choose your SARVARC plan'; h.style.fontSize = '22px';
+    var p = document.createElement('span'); p.textContent = text || 'Monthly. Cancel anytime.';
+    var row = document.createElement('div'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:16px;justify-content:center';
+    function close() { shade.remove(); document.removeEventListener('keydown', esc); }
+    function esc(e) { if (e.key === 'Escape') close(); }
+    function plan(tier, name, price, items) {
+      var c = document.createElement('div');
+      c.style.cssText = 'flex:1 1 260px;max-width:310px;display:flex;flex-direction:column;gap:12px;text-align:left;padding:22px;border-radius:18px;background:#fff;color:#0b1535;border:2px solid ' + (tier === 'kadessa' ? '#0073e6' : '#dbe3f0');
+      c.innerHTML = '<b style="font-size:16px">' + name + '</b><div><b style="font-size:30px">' + price + '</b> <span style="color:#5a6684">per month</span></div><ul style="margin:0;padding-left:18px;flex:1"><li>' + items.join('</li><li>') + '</li></ul>';
+      var go = document.createElement('button'); go.type = 'button'; go.textContent = 'Get ' + name;
+      go.style.cssText = 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:11px;border-radius:999px;font:700 13px Inter,sans-serif;cursor:pointer';
+      go.onclick = function () { close(); upgrade(tier); };
+      c.appendChild(go); row.appendChild(c);
+      return go;
+    }
+    var basic = plan('plus', 'Plus', '₹299', ['Unlimited form responses', 'Gallery images and video', 'Unlimited Refine Report', 'Load saved sessions', 'Kadessa, 10 messages a day']);
+    plan('kadessa', 'Plus With Kadessa', '₹499', ['Everything in Plus', 'A smarter Kadessa', '50 Kadessa messages a day']);
+    var no = document.createElement('button'); no.type = 'button'; no.textContent = 'Not now';
+    no.style.cssText = 'border:0;background:transparent;color:#fff;cursor:pointer;font:600 13px Inter,sans-serif';
+    no.onclick = close;
+    shade.onclick = function (e) { if (e.target === shade || e.target === panel) close(); };
+    document.addEventListener('keydown', esc);
+    [h, p, row, no].forEach(function (n) { panel.appendChild(n); });
+    shade.appendChild(panel); document.body.appendChild(shade);
+    load().then(function (st) {
+      if (st && st.pro) { basic.disabled = true; basic.textContent = 'Your current plan'; basic.style.background = '#9aa6bf'; basic.style.cursor = 'default'; }
+    }, function () {});
   }
   // For Plus-only actions: true if allowed, otherwise shows the sign-up box or the upgrade card.
   window.sarvarcRequirePlus = async function (title, text) {
