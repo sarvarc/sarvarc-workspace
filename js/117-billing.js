@@ -142,18 +142,21 @@
       return go;
     }
     var basic = plan('plus', 'Plus', '₹299', ['Unlimited form responses', 'Gallery images and video', 'Unlimited Refine Report', 'Load saved sessions', 'Kadessa, 10 messages a day']);
-    plan('kadessa', 'Plus With Kadessa', '₹499', ['Everything in Plus', 'A smarter Kadessa', '50 Kadessa messages a day']);
-    var no = document.createElement('button'); no.type = 'button'; no.textContent = 'Not now';
-    no.style.cssText = 'border:0;background:transparent;color:#fff;cursor:pointer;font:600 13px Inter,sans-serif';
+    var smart = plan('kadessa', 'Plus With Kadessa', '₹499', ['Everything in Plus', 'A smarter Kadessa', '50 Kadessa messages a day']);
+    var no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancel';
+    no.style.cssText = 'justify-self:center;border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;padding:9px 34px;border-radius:999px;cursor:pointer;font:600 13px Inter,sans-serif';
     no.onclick = close;
     shade.onclick = function (e) { if (e.target === shade || e.target === panel) close(); };
     document.addEventListener('keydown', esc);
     [h, p, row, no].forEach(function (n) { panel.appendChild(n); });
     shade.appendChild(panel); document.body.appendChild(shade);
     load().then(function (st) {
-      if (st && st.pro) { basic.disabled = true; basic.textContent = 'Your current plan'; basic.style.background = '#9aa6bf'; basic.style.cursor = 'default'; }
+      if (!st || !st.pro) return;
+      (st.kadessa ? [basic, smart] : [basic]).forEach(function (btn) { btn.disabled = true; btn.textContent = st.kadessa && btn === basic ? 'Included in your plan' : 'Your current plan'; btn.style.background = '#9aa6bf'; btn.style.cursor = 'default'; });
     }, function () {});
   }
+  // Sidebar "Plans & Pricing" and the account menu "My Plan" open the same cards.
+  window.sarvarcShowPlans = function () { lockCard(); };
   // For Plus-only actions: true if allowed, otherwise shows the sign-up box or the upgrade card.
   window.sarvarcRequirePlus = async function (title, text) {
     if (window.sarvarcIsPlus && await window.sarvarcIsPlus()) return true;
