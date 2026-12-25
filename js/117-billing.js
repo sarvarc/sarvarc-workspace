@@ -109,6 +109,17 @@
 
   // Kadessa is part of Plus: without it, her button shows the upgrade card. (The Kadessa Worker enforces the same.)
   var pass = false;
+  // A plan was picked on a card: pay now, or log in first and pay right after.
+  var picked = null;
+  async function choose(tier) {
+    clearWant();
+    var s = await window.sarvarcSupabase.auth.getSession();
+    if (s.data.session) return upgrade(tier);
+    picked = { tier: tier, at: Date.now() };
+    sarvarcAuthOpenModal('signup');
+    document.getElementById('sarvarcAuthNote').textContent = 'Log in or sign up to continue to payment.';
+  }
+
   function lockCard(title, text) {
     if (document.getElementById('kadessaLock')) return;
     var shade = document.createElement('div'); shade.id = 'kadessaLock'; shade.setAttribute('role', 'dialog'); shade.setAttribute('aria-modal', 'true');
@@ -126,7 +137,7 @@
       c.innerHTML = '<b style="font-size:16px">' + name + '</b><div><b style="font-size:30px">' + price + '</b> <span style="color:#5a6684">per month</span></div><ul style="margin:0;padding-left:18px;flex:1"><li>' + items.join('</li><li>') + '</li></ul>';
       var go = document.createElement('button'); go.type = 'button'; go.textContent = 'Get ' + name;
       go.style.cssText = 'border:0;background:linear-gradient(135deg,#00c2ff,#0073e6);color:#fff;padding:11px;border-radius:999px;font:700 13px Inter,sans-serif;cursor:pointer';
-      go.onclick = function () { close(); upgrade(tier); };
+      go.onclick = function () { close(); choose(tier); };
       c.appendChild(go); row.appendChild(c);
       return go;
     }
@@ -202,15 +213,23 @@
     load().then(render, function () {});
   }, 2000);
 
-  // Came from the landing page: once logged in and not on Plus yet, open checkout once.
+  // Came from a plan button: show both cards first. Payment opens only after a plan is picked.
   setInterval(function () {
+    if (busy || !window.sarvarcSupabase) return;
+    if (picked && Date.now() - picked.at < 15 * 60 * 1000) {
+      load().then(function (st) {
+        if (!st || !picked) return;          // still logging in
+        var tier = picked.tier; picked = null;
+        if (tier === 'kadessa' ? !st.kadessa : !st.pro) upgrade(tier);
+      }, function () {});
+      return;
+    }
     var smart = wants(WANTK);
-    if ((!smart && !wants(WANT)) || busy) return;
+    if (!smart && !wants(WANT)) return;
     load().then(function (st) {
-      if (!st) return;                       // not logged in yet: keep waiting
-      if (smart ? st.kadessa : st.pro) { clearWant(); return; }   // already on it
-      clearWant();                           // open checkout only once
-      upgrade(smart ? 'kadessa' : 'plus');
+      if (!wants(smart ? WANTK : WANT)) return;
+      clearWant();                           // show only once
+      if (!(st && (smart ? st.kadessa : st.pro))) lockCard();
     }, function () {});
-  }, 4000);
+  }, 1500);
 })();
