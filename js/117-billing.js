@@ -27,6 +27,7 @@
     var d = r.data || {};
     state = { pro: d.plan === 'pro' && (!d.pro_until || new Date(d.pro_until) > new Date()), used: d.free_responses_used || 0, sub: d.razorpay_subscription_id };
     state.kadessa = state.pro && d.kadessa_plus === true;
+    state.email = (s.data.session.user && s.data.session.user.email) || '';
     return state;
   }
 
@@ -152,11 +153,22 @@
     shade.appendChild(panel); document.body.appendChild(shade);
     load().then(function (st) {
       if (!st || !st.pro) return;
+      if (!title) {
+        h.textContent = st.kadessa ? 'You are on Plus With Kadessa' : 'You are on SARVARC Plus';
+        p.textContent = (st.kadessa ? 'You have the smarter Kadessa.' : 'Upgrade your Workspace with Kadessa, the smarter way.') + (st.email ? ' Subscribed account: ' + st.email : '');
+      }
       (st.kadessa ? [basic, smart] : [basic]).forEach(function (btn) { btn.disabled = true; btn.textContent = st.kadessa && btn === basic ? 'Included in your plan' : 'Your current plan'; btn.style.background = '#9aa6bf'; btn.style.cursor = 'default'; });
     }, function () {});
   }
   // Sidebar "Plans & Pricing" and the account menu "My Plan" open the same cards.
   window.sarvarcShowPlans = function () { lockCard(); };
+  // The sidebar item names the plan this account is on.
+  function markPlan() {
+    var el = document.querySelector('#navIcon-plans span:last-child'); if (!el) return;
+    load().then(function (st) { el.textContent = st && st.pro ? (st.kadessa ? 'Plus + Kadessa ✓' : 'You are on Plus ✓') : 'Plans & Pricing'; }, function () {});
+  }
+  setTimeout(markPlan, 1500);
+  setInterval(markPlan, 30000);
   // For Plus-only actions: true if allowed, otherwise shows the sign-up box or the upgrade card.
   window.sarvarcRequirePlus = async function (title, text) {
     if (window.sarvarcIsPlus && await window.sarvarcIsPlus()) return true;
